@@ -95,7 +95,7 @@ Focus: preserve existing runtime + type guarantees, stay minimal, be humane (HUG
    - Run: `npm run check:1:installed-check`
 
 ## Scripts & Quality Gates
-- Fast verify: `npm run check` (clean, lint, types, knip, type-coverage, tsd build cycle).
+- Fast verify: `npm run check` (clean, lint, types, knip, installed-check, type-coverage, then a build + tstyche type tests).
 - Full tests: `npm test` (adds node:test + coverage). CI relies on `check` + `test-ci`.
 - Only run `npm run build` for generating `.d.ts` (prepack). Do NOT commit extraneous build artifacts.
 
