@@ -1,0 +1,17 @@
+[
+  "voxpelli/async-htm-to-string",
+  "voxpelli/compare-eslint-configs",
+  "voxpelli/diarie",
+  "voxpelli/eslint-formatter-summary",
+  "voxpelli/generate-favicon",
+  "voxpelli/list-dependents-cli",
+  "voxpelli/node-app-template",
+  "voxpelli/node-cli-template",
+  "voxpelli/node-installed-check-core",
+  "voxpelli/node-module-template",
+  "voxpelli/pg-utils",
+  "voxpelli/read-workspaces",
+  "voxpelli/umzeption",
+  "voxpelli/vp-claude",
+  "yikesable/rbac"
+]

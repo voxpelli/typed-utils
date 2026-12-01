@@ -1,0 +1,159 @@
+name: Test External
+
+# Type checks the public projects that depend on @voxpelli/typed-utils with
+# both a "base" and a "head" build of this package, and fails only on `tsc`
+# errors that appear with head. On pull requests base is the PR's base commit,
+# otherwise it's a published version (default: latest).
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      baseVersion:
+        description: 'Published version to compare against (default: latest)'
+        type: string
+      retestFailures:
+        description: 'Test the projects listed in dependents-data/failures.json instead'
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    name: Pack base and head builds
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout head
+        uses: actions/checkout@v6
+        with:
+          path: head
+          persist-credentials: false
+      - name: Checkout base
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+      # `npm pack` runs the `prepack` script, which builds the type declarations
+      - name: Pack head
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          mkdir ../head-pack && npm pack --pack-destination ../head-pack
+          mv ../head-pack/*.tgz ../head.tgz
+        working-directory: ./head
+      - name: Pack base (PR base commit)
+        if: github.event_name == 'pull_request'
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          mkdir ../base-pack && npm pack --pack-destination ../base-pack
+          mv ../base-pack/*.tgz ../base.tgz
+        working-directory: ./base
+      - name: Pack base (published version)
+        if: github.event_name != 'pull_request'
+        env:
+          BASE_VERSION: ${{ inputs.baseVersion || 'latest' }}
+        run: |
+          mkdir base-pack && npm pack "@voxpelli/typed-utils@${BASE_VERSION}" --pack-destination base-pack
+          mv base-pack/*.tgz base.tgz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: typed-utils-builds
+          path: |
+            base.tgz
+            head.tgz
+          retention-days: 1
+
+  read_external_projects:
+    name: Read list of projects
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: set-matrix
+        run: echo "matrix=$(jq -c '.' dependents-data/${{ inputs.retestFailures && 'failures.json' || 'joined.json' }})" >> "$GITHUB_OUTPUT"
+
+  test_external:
+    needs: [pack, read_external_projects]
+    name: Test ${{ matrix.project }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node_version: [lts/*]
+        project: ${{ fromJson(needs.read_external_projects.outputs.matrix) }}
+    steps:
+      - name: Checkout main project
+        uses: actions/checkout@v6
+        with:
+          path: main
+          persist-credentials: false
+      - name: Checkout ${{ matrix.project }}
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ matrix.project }}
+          path: project
+          persist-credentials: false
+      - name: Ensure project still depends on @voxpelli/typed-utils
+        run: jq -e '(.dependencies // {}) + (.devDependencies // {}) | has("@voxpelli/typed-utils")' package.json
+        working-directory: ./project
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node_version }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: typed-utils-builds
+          path: builds
+      - name: Install project
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --ignore-scripts --force
+          else
+            npm install --ignore-scripts --force
+          fi
+        working-directory: ./project
+      - name: Build project if needed
+        run: npm run build-for-test --if-present
+        working-directory: ./project
+      - name: Compare tsc errors between base and head
+        run: bash ../main/.github/scripts/diff-tsc.sh ../builds/base.tgz ../builds/head.tgz
+        working-directory: ./project
+        env:
+          PROJECT_NAME: ${{ matrix.project }}
+
+  test_external_completed:
+    needs:
+      - pack
+      - read_external_projects
+      - test_external
+    name: Tests completed
+    runs-on: ubuntu-latest
+    # A skipped job would satisfy required status checks, so this gate must
+    # always run and assert its dependencies' results explicitly.
+    if: always()
+    steps:
+      - name: Assert all tests passed
+        run: |
+          [ "${{ needs.pack.result }}" = "success" ] || { echo "pack: ${{ needs.pack.result }}"; exit 1; }
+          [ "${{ needs.read_external_projects.result }}" = "success" ] || { echo "read_external_projects: ${{ needs.read_external_projects.result }}"; exit 1; }
+          case "${{ needs.test_external.result }}" in
+            success|skipped) ;;
+            *) echo "test_external: ${{ needs.test_external.result }}"; exit 1 ;;
+          esac
+          echo Success!
