@@ -121,10 +121,10 @@ jobs:
           name: typed-utils-builds
           path: builds
       - name: Install project
+        # Falls back to `npm install` also when `npm ci` fails, eg. when a
+        # project's lock file is out of sync with its package.json
         run: |
-          if [ -f package-lock.json ]; then
-            npm ci --ignore-scripts --force
-          else
+          if ! { [ -f package-lock.json ] && npm ci --ignore-scripts --force; }; then
             npm install --ignore-scripts --force
           fi
         working-directory: ./project
