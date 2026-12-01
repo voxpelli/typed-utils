@@ -12,4 +12,13 @@ describe('getValueOfKeyWithType', () => {
 
     expect(getValueOfKeyWithType({ [sym]: 'bar' }, sym, 'string')).type.toBe<string | undefined>();
   });
+
+  it('should reject keys that are not property keys', () => {
+    expect(getValueOfKeyWithType({ foo: 'bar' }, true, 'string')).type.toRaiseError();
+    expect(getValueOfKeyWithType({ foo: 'bar' }, {}, 'string')).type.toRaiseError();
+  });
+
+  it('should reject invalid type selectors', () => {
+    expect(getValueOfKeyWithType({ foo: 'bar' }, 'foo', 'invalid')).type.toRaiseError();
+  });
 });
