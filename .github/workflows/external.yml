@@ -1,0 +1,202 @@
+name: Test External
+
+# Type checks the public projects that depend on @voxpelli/typed-utils with
+# both a "base" and a "head" build of this package, and fails only if a project
+# gets more `tsc` errors with head than with base. On pull requests base is the
+# PR's base commit, otherwise it's a published version (default: latest).
+#
+# A project's own problems (it no longer depends on this package, it can't be
+# installed or built, or it already has errors) only result in warnings, so the
+# check doesn't fail on changes in the dependents themselves.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      baseVersion:
+        description: 'Published version to compare against (default: latest)'
+        type: string
+      retestFailures:
+        description: 'Test the projects listed in dependents-data/failures.json instead'
+        type: boolean
+
+concurrency:
+  # head_ref is only a branch name, so two fork PRs from eg. `patch-1` would cancel each other
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    name: Pack base and head builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout head
+        uses: actions/checkout@v6
+        with:
+          path: head
+          persist-credentials: false
+      - name: Checkout base
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+      # `npm pack` runs the `prepack` script, which builds the type declarations
+      - name: Pack head
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          mkdir ../head-pack && npm pack --pack-destination ../head-pack
+          mv ../head-pack/*.tgz ../head.tgz
+        working-directory: ./head
+      - name: Pack base (PR base commit)
+        if: github.event_name == 'pull_request'
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          mkdir ../base-pack && npm pack --pack-destination ../base-pack
+          mv ../base-pack/*.tgz ../base.tgz
+        working-directory: ./base
+      - name: Pack base (published version)
+        if: github.event_name != 'pull_request'
+        env:
+          BASE_VERSION: ${{ inputs.baseVersion || 'latest' }}
+        run: |
+          mkdir base-pack && npm pack "@voxpelli/typed-utils@${BASE_VERSION}" --pack-destination base-pack
+          mv base-pack/*.tgz base.tgz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: typed-utils-builds
+          path: |
+            base.tgz
+            head.tgz
+          # Lets "Re-run failed jobs" work for a while after the run
+          retention-days: 7
+
+  read_external_projects:
+    name: Read list of projects
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: set-matrix
+        run: echo "matrix=$(jq -c '.' dependents-data/${{ inputs.retestFailures && 'failures.json' || 'joined.json' }})" >> "$GITHUB_OUTPUT"
+
+  test_external:
+    needs: [pack, read_external_projects]
+    # An empty list (eg. retesting an empty failures.json) can't form a matrix
+    if: needs.read_external_projects.outputs.matrix != '[]'
+    name: Test ${{ matrix.project }}
+    runs-on: ubuntu-latest
+    # A run takes about a minute. Above the worst case of the step timeouts
+    # (install 10 + build 10 + up to four 5 minute tsc runs), so that a hang in
+    # a dependent ends as a skip rather than as a failed job
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        node_version: [lts/*]
+        project: ${{ fromJson(needs.read_external_projects.outputs.matrix) }}
+    steps:
+      - name: Checkout main project
+        uses: actions/checkout@v6
+        with:
+          path: main
+          persist-credentials: false
+      - name: Checkout ${{ matrix.project }}
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ matrix.project }}
+          path: project
+          persist-credentials: false
+      - name: Check that project still depends on @voxpelli/typed-utils
+        id: depends
+        env:
+          PROJECT_NAME: ${{ matrix.project }}
+        run: |
+          if jq -e '(.dependencies // {}) + (.devDependencies // {}) | has("@voxpelli/typed-utils")' package.json > /dev/null; then
+            echo "uses=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::${PROJECT_NAME} no longer depends on @voxpelli/typed-utils, skipping. Remove it from dependents-data/."
+            echo "### :warning: ${PROJECT_NAME}: skipped, no longer depends on @voxpelli/typed-utils" >> "$GITHUB_STEP_SUMMARY"
+          fi
+        working-directory: ./project
+      - uses: actions/setup-node@v6
+        if: steps.depends.outputs.uses == 'true'
+        with:
+          node-version: ${{ matrix.node_version }}
+      - uses: actions/download-artifact@v8
+        if: steps.depends.outputs.uses == 'true'
+        with:
+          name: typed-utils-builds
+          path: builds
+      - name: Install project
+        id: install
+        if: steps.depends.outputs.uses == 'true'
+        continue-on-error: true
+        # A timeout is a failure, which with continue-on-error skips the project
+        timeout-minutes: 10
+        # Falls back to `npm install` also when `npm ci` fails, eg. when a
+        # project's lock file is out of sync with its package.json
+        run: |
+          if ! { [ -f package-lock.json ] && npm ci --ignore-scripts --force; }; then
+            npm install --ignore-scripts --force
+          fi
+        working-directory: ./project
+      - name: Build project if needed
+        id: build
+        if: steps.install.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: npm run build-for-test --if-present
+        working-directory: ./project
+      - name: Skip project that can't be installed or built
+        if: steps.install.outcome == 'failure' || steps.build.outcome == 'failure'
+        env:
+          PROJECT_NAME: ${{ matrix.project }}
+        run: |
+          echo "::warning::${PROJECT_NAME} could not be installed or built, skipping"
+          echo "### :warning: ${PROJECT_NAME}: skipped, could not be installed or built" >> "$GITHUB_STEP_SUMMARY"
+      - name: Compare tsc error counts between base and head
+        if: steps.install.outcome == 'success' && steps.build.outcome == 'success'
+        run: bash ../main/.github/scripts/diff-tsc.sh ../builds/base.tgz ../builds/head.tgz
+        working-directory: ./project
+        env:
+          PROJECT_NAME: ${{ matrix.project }}
+
+  test_external_completed:
+    needs:
+      - pack
+      - read_external_projects
+      - test_external
+    name: Tests completed
+    runs-on: ubuntu-latest
+    # A skipped job would satisfy required status checks, so this gate must
+    # always run and assert its dependencies' results explicitly.
+    if: always()
+    timeout-minutes: 5
+    steps:
+      - name: Assert all tests passed
+        run: |
+          [ "${{ needs.pack.result }}" = "success" ] || { echo "pack: ${{ needs.pack.result }}"; exit 1; }
+          [ "${{ needs.read_external_projects.result }}" = "success" ] || { echo "read_external_projects: ${{ needs.read_external_projects.result }}"; exit 1; }
+          case "${{ needs.test_external.result }}" in
+            success|skipped) ;;
+            *) echo "test_external: ${{ needs.test_external.result }}"; exit 1 ;;
+          esac
+          echo Success!

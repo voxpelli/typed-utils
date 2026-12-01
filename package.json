@@ -41,6 +41,7 @@
     "clean": "run-p clean:*",
     "clean:declarations-lib": "rm -rf $(find lib -type f -name '*.d.ts*' ! -name '*-types.d.ts')",
     "clean:declarations-top": "rm -rf $(find . -maxdepth 1 -type f -name '*.d.ts*' ! -name 'index.d.ts')",
+    "dependents": "jq -s '.[0] - .[1]' dependents-data/source-manual.json dependents-data/failures.json > dependents-data/joined.json",
     "prepack": "run-s build",
     "prepare": "husky",
     "test": "run-s check test:*",
