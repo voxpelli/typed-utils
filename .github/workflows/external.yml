@@ -2,8 +2,9 @@ name: Test External
 
 # Type checks the public projects that depend on @voxpelli/typed-utils with
 # both a "base" and a "head" build of this package, and fails only if a project
-# gets more `tsc` errors with head than with base. On pull requests base is the
-# PR's base commit, otherwise it's a published version (default: latest).
+# gets more `tsc` errors with head than with base, or an error at a location
+# where base had none. On pull requests base is the PR's base commit, otherwise
+# it's a published version (default: latest).
 #
 # A project's own problems (it no longer depends on this package, it can't be
 # installed or built, or it already has errors) only result in warnings, so the
@@ -172,7 +173,7 @@ jobs:
         run: |
           echo "::warning::${PROJECT_NAME} could not be installed or built, skipping"
           echo "### :warning: ${PROJECT_NAME}: skipped, could not be installed or built" >> "$GITHUB_STEP_SUMMARY"
-      - name: Compare tsc error counts between base and head
+      - name: Compare tsc errors between base and head
         if: steps.install.outcome == 'success' && steps.build.outcome == 'success'
         run: bash ../main/.github/scripts/diff-tsc.sh ../builds/base.tgz ../builds/head.tgz
         working-directory: ./project
