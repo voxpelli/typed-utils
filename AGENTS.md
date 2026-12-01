@@ -8,18 +8,26 @@ A change here is consumed by many projects pinning anything from `^1` to the lat
 
 - more `tsc` errors than base, or
 - an error at a location (file, line, column and error code) where base had none, or
-- a `tsc` crash, out-of-memory or timeout with head when base completed, as its error count can't be trusted then.
+- a `tsc` crash, out-of-memory or timeout with head when base completed, as its error count can't be trusted then, or
+- the head build can't be installed in the dependent when the base build can.
 
-Error *messages* are not compared, because they quote this package's types and change wording whenever a signature does. A dependent's own problems (errors it already has, a failing install or build, no longer depending on this package) only produce warnings, so the dependents list never has to be kept in lockstep with them.
+Error *messages* are not compared, because they quote this package's types and change wording whenever a signature does. A dependent's own problems (errors it already has, its own install or build failing, a base build that can't be installed in it, no longer depending on this package) only produce warnings, so the dependents list never has to be kept in lockstep with them.
 
-To run the same comparison locally against one dependent:
+To run the same comparison locally against one dependent, use the same baseline as the workflow: for a pull request, the PR's base commit; otherwise a published version.
 
 ```sh
-# Separate directories: a local build and a published release of the same
-# version get the same file name, so one would overwrite the other
-npm pack --pack-destination /some/head                                   # head build
-npm pack @voxpelli/typed-utils@<version> --pack-destination /some/base   # base build from npm
-cd <dependent> && npm install --ignore-scripts
+# Separate directories: two builds of the same version get the same file
+# name, so one would overwrite the other. `npm pack` runs `prepack`, which
+# builds the type declarations.
+git worktree add /some/base-src <PR base commit>
+(cd /some/base-src && npm install --ignore-scripts && npm pack --pack-destination /some/base)
+npm install --ignore-scripts && npm pack --pack-destination /some/head      # head, from this checkout
+# Outside a PR, a published version as base instead:
+#   npm pack @voxpelli/typed-utils@<version> --pack-destination /some/base
+
+cd <dependent>
+npm install --ignore-scripts
+npm run build-for-test --if-present   # as the workflow does, for dependents that generate files
 bash <this repo>/.github/scripts/diff-tsc.sh /some/base/<file>.tgz /some/head/<file>.tgz
 ```
 
