@@ -46,7 +46,7 @@
     "prepare": "husky",
     "test": "run-s check test:*",
     "test:node": "c8 --reporter=lcov --reporter=text node --test \"test/*.spec.js\"",
-    "test:tstyche": "run-s build && tstyche --target \"$(jq -r '.engines.typescript' package.json)\" --reporters dot,summary && run-s clean",
+    "test:tstyche": "run-s build && tstyche --target \"$(jq -r '.engines.typescript' package.json) <7.0\" --reporters dot,summary && run-s clean",
     "test-ci": "run-s test:node"
   },
   "devDependencies": {
