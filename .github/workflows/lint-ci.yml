@@ -19,14 +19,26 @@ jobs:
     name: actionlint and shellcheck
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      ACTIONLINT_VERSION: '1.7.12'
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      # The official image, which also runs shellcheck on the `run:` scripts
+      # A pinned release, verified against its published checksums
+      - name: Install actionlint
+        run: |
+          base="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}"
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -sSfLO "${base}/${archive}"
+          curl -sSfLO "${base}/actionlint_${ACTIONLINT_VERSION}_checksums.txt"
+          sha256sum --ignore-missing -c "actionlint_${ACTIONLINT_VERSION}_checksums.txt"
+          mkdir -p "$RUNNER_TEMP/actionlint"
+          tar xzf "$archive" -C "$RUNNER_TEMP/actionlint" actionlint
+          rm "$archive" "actionlint_${ACTIONLINT_VERSION}_checksums.txt"
+          echo "$RUNNER_TEMP/actionlint" >> "$GITHUB_PATH"
+      # Also runs shellcheck, preinstalled on the runner, on the `run:` scripts
       - name: Check workflow files
-        uses: docker://rhysd/actionlint:1.7.12
-        with:
-          args: -color
+        run: actionlint -color
       - name: Check shell scripts
         run: shellcheck --version && shellcheck .github/scripts/*.sh
