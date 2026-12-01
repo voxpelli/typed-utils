@@ -169,7 +169,7 @@ if (isObject(value)) {
 
 #### `isObjectWithKey(obj, key)`
 
-Returns `true` if `obj` is an object and contains the property `key`.
+Returns `true` if `obj` is an object and contains the property `key`. Unlike [`isObject()`](#isobjectvalue), arrays count as objects here, so eg. `isObjectWithKey([1], 0)` is `true`.
 
 Like the other key-based helpers (`isKeyWithType`, `isKeyWithValue`, `isOptionalKeyWithType`, their `assert*` counterparts and `getValueOfKeyWithType`), `key` can be any property key: a string, a number or a symbol. The check uses `key in obj`, so inherited keys count too, eg. well-known symbols such as `Symbol.toStringTag` that live on an object's prototype:
 
@@ -178,6 +178,8 @@ if (isKeyWithValue(value, Symbol.toStringTag, 'AsyncGenerator')) {
   // value is Record<typeof Symbol.toStringTag, string>
 }
 ```
+
+Since 6.0.0 the key parameter of these helpers is typed as `PropertyKey` rather than `string`, so types derived from their signatures widen accordingly: eg. `Parameters<typeof isObjectWithKey>[1]` is now `PropertyKey`, not `string`.
 
 #### `isType(value, type)`
 
