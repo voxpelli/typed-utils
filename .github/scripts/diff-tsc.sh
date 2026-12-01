@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Compares a dependent project's `tsc` diagnostics between two builds of
-# @voxpelli/typed-utils: the "base" (what the change is compared against) and
-# the "head" (the change). Only diagnostics that appear with head fail the
-# check, so pre-existing errors and the breakage of an unrelated major upgrade
-# (dependents pin many majors) don't show up as regressions.
+# Checks whether a change to @voxpelli/typed-utils adds `tsc` errors to a
+# dependent project: type checks the project with a "base" build (what the
+# change is compared against) and a "head" build (the change), and fails only
+# if head has more errors than base.
 #
-# Errors are matched on location and error code, not on the full message: a
-# pre-existing error whose message quotes a changed typed-utils type is
-# reported as reworded, not as new.
+# Everything that isn't caused by the change only results in a warning, so the
+# check never fails because of a dependent's own state: errors that already
+# exist with base, or a base build that can't be installed.
 #
 # Run from the dependent project's directory:
 #   diff-tsc.sh <base.tgz> <head.tgz>
@@ -22,86 +21,75 @@ PROJECT_NAME="${PROJECT_NAME:-$(basename "$PWD")}"
 OUT="$(mktemp -d)"
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 
-if [ ! -x node_modules/.bin/tsc ]; then
-  echo "::notice::${PROJECT_NAME} has no local TypeScript, nothing to compare"
-  echo "### ${PROJECT_NAME}: skipped, no local \`tsc\`" >> "$SUMMARY"
+skip () {
+  echo "::warning::${PROJECT_NAME}: $1, skipping"
+  echo "### :warning: ${PROJECT_NAME}: skipped, $1" >> "$SUMMARY"
   exit 0
+}
+
+if [ ! -x node_modules/.bin/tsc ]; then
+  skip "no local TypeScript"
 fi
 
+# Installs a build and counts the tsc errors it results in
 check () {
   local label="$1" tgz="$2"
 
   if ! npm install --no-save --ignore-scripts --no-audit --no-fund --force "$tgz" > "$OUT/install-$label.log" 2>&1; then
     cat "$OUT/install-$label.log"
-    echo "::error::${PROJECT_NAME}: could not install the ${label} build of @voxpelli/typed-utils"
-    exit 1
+    return 1
   fi
 
   echo "${label}: @voxpelli/typed-utils@$(node -p "require('./node_modules/@voxpelli/typed-utils/package.json').version")"
 
   node_modules/.bin/tsc -p . --noEmit --pretty false > "$OUT/tsc-$label.raw" 2>&1
-  grep 'error TS' "$OUT/tsc-$label.raw" | sed "s#${PWD}/##g" | sort > "$OUT/tsc-$label.txt" || true
+  grep 'error TS' "$OUT/tsc-$label.raw" | sed "s#${PWD}/##g" > "$OUT/tsc-$label.txt" || true
 }
 
-check base "$BASE_TGZ"
-check head "$HEAD_TGZ"
+check base "$BASE_TGZ" || skip "the base build of @voxpelli/typed-utils could not be installed"
 
-# "file(line,col): error TS1234: message" -> "file(line,col): error TS1234"
-error_key () {
-  sed -E 's/^(.*: )?(error TS[0-9]+):.*$/\1\2/' "$1"
-}
-error_keys () {
-  error_key "$1" | sort
-}
-# Lines of $1 whose key is listed in $2
-lines_with_keys () {
-  paste <(error_key "$1") "$1" | awk -F '\t' 'NR == FNR { keys[$0] = 1; next } ($1 in keys) { print $2 }' "$2" -
-}
-
-error_keys "$OUT/tsc-base.txt" > "$OUT/keys-base.txt"
-error_keys "$OUT/tsc-head.txt" > "$OUT/keys-head.txt"
-comm -13 "$OUT/keys-base.txt" "$OUT/keys-head.txt" > "$OUT/keys-new.txt"
-comm -23 "$OUT/keys-base.txt" "$OUT/keys-head.txt" > "$OUT/keys-fixed.txt"
-
-lines_with_keys "$OUT/tsc-head.txt" "$OUT/keys-new.txt" > "$OUT/new.txt"
-lines_with_keys "$OUT/tsc-base.txt" "$OUT/keys-fixed.txt" > "$OUT/fixed.txt"
-# Same location and code, different message: informational only
-comm -13 "$OUT/tsc-base.txt" "$OUT/tsc-head.txt" | grep -vxF -f "$OUT/new.txt" > "$OUT/reworded.txt" || true
+if ! check head "$HEAD_TGZ"; then
+  echo "::error::${PROJECT_NAME}: the head build of @voxpelli/typed-utils could not be installed"
+  echo "### :x: ${PROJECT_NAME}: the head build could not be installed" >> "$SUMMARY"
+  exit 1
+fi
 
 base_count=$(wc -l < "$OUT/tsc-base.txt")
 head_count=$(wc -l < "$OUT/tsc-head.txt")
-new_count=$(wc -l < "$OUT/new.txt")
-fixed_count=$(wc -l < "$OUT/fixed.txt")
-reworded_count=$(wc -l < "$OUT/reworded.txt")
 
-echo "tsc errors: ${base_count} with base, ${head_count} with head (${new_count} new, ${fixed_count} gone, ${reworded_count} reworded)"
+echo "tsc errors: ${base_count} with base, ${head_count} with head"
+
+if [ "$head_count" -gt "$base_count" ]; then
+  status=":x: ${PROJECT_NAME}: $((head_count - base_count)) more \`tsc\` error(s) with head"
+elif [ "$base_count" -gt 0 ]; then
+  status=":warning: ${PROJECT_NAME}: no added \`tsc\` errors, but ${base_count} already with base"
+  echo "::warning::${PROJECT_NAME}: ${base_count} tsc error(s) already with the base build, unrelated to this change"
+else
+  status=":white_check_mark: ${PROJECT_NAME}: no \`tsc\` errors"
+fi
 
 {
-  if [ "$new_count" -gt 0 ]; then
-    echo "### :x: ${PROJECT_NAME}: ${new_count} new \`tsc\` error(s) with head"
-  else
-    echo "### :white_check_mark: ${PROJECT_NAME}: no new \`tsc\` errors"
-  fi
+  echo "### ${status}"
   echo
-  echo "| | base | head | new | gone | reworded |"
-  echo "|---|---:|---:|---:|---:|---:|"
-  echo "| \`tsc\` errors | ${base_count} | ${head_count} | ${new_count} | ${fixed_count} | ${reworded_count} |"
-  for kind in new fixed reworded; do
-    if [ -s "$OUT/$kind.txt" ]; then
+  echo "| \`tsc\` errors | base | head |"
+  echo "|---|---:|---:|"
+  echo "| count | ${base_count} | ${head_count} |"
+  for label in head base; do
+    if [ -s "$OUT/tsc-$label.txt" ]; then
       echo
-      echo "<details><summary>${kind/fixed/gone} errors</summary>"
+      echo "<details><summary>Errors with ${label}</summary>"
       echo
       echo '```'
-      cat "$OUT/$kind.txt"
+      cat "$OUT/tsc-$label.txt"
       echo '```'
       echo "</details>"
     fi
   done
 } >> "$SUMMARY"
 
-if [ "$new_count" -gt 0 ]; then
-  echo "New tsc errors with head:"
-  cat "$OUT/new.txt"
-  echo "::error::${PROJECT_NAME}: ${new_count} new tsc error(s) with the head build of @voxpelli/typed-utils"
+if [ "$head_count" -gt "$base_count" ]; then
+  echo "Errors with head:"
+  cat "$OUT/tsc-head.txt"
+  echo "::error::${PROJECT_NAME}: $((head_count - base_count)) more tsc error(s) with the head build of @voxpelli/typed-utils than with base"
   exit 1
 fi

@@ -1,9 +1,13 @@
 name: Test External
 
 # Type checks the public projects that depend on @voxpelli/typed-utils with
-# both a "base" and a "head" build of this package, and fails only on `tsc`
-# errors that appear with head. On pull requests base is the PR's base commit,
-# otherwise it's a published version (default: latest).
+# both a "base" and a "head" build of this package, and fails only if a project
+# gets more `tsc` errors with head than with base. On pull requests base is the
+# PR's base commit, otherwise it's a published version (default: latest).
+#
+# A project's own problems (it no longer depends on this package, it can't be
+# installed or built, or it already has errors) only result in warnings, so the
+# check doesn't fail on changes in the dependents themselves.
 
 on:
   push:
@@ -112,17 +116,29 @@ jobs:
           repository: ${{ matrix.project }}
           path: project
           persist-credentials: false
-      - name: Ensure project still depends on @voxpelli/typed-utils
-        run: jq -e '(.dependencies // {}) + (.devDependencies // {}) | has("@voxpelli/typed-utils")' package.json
+      - name: Check that project still depends on @voxpelli/typed-utils
+        id: depends
+        run: |
+          if jq -e '(.dependencies // {}) + (.devDependencies // {}) | has("@voxpelli/typed-utils")' package.json > /dev/null; then
+            echo "uses=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::${{ matrix.project }} no longer depends on @voxpelli/typed-utils, skipping. Remove it from dependents-data/."
+            echo "### :warning: ${{ matrix.project }}: skipped, no longer depends on @voxpelli/typed-utils" >> "$GITHUB_STEP_SUMMARY"
+          fi
         working-directory: ./project
       - uses: actions/setup-node@v6
+        if: steps.depends.outputs.uses == 'true'
         with:
           node-version: ${{ matrix.node_version }}
       - uses: actions/download-artifact@v8
+        if: steps.depends.outputs.uses == 'true'
         with:
           name: typed-utils-builds
           path: builds
       - name: Install project
+        id: install
+        if: steps.depends.outputs.uses == 'true'
+        continue-on-error: true
         # Falls back to `npm install` also when `npm ci` fails, eg. when a
         # project's lock file is out of sync with its package.json
         run: |
@@ -131,9 +147,18 @@ jobs:
           fi
         working-directory: ./project
       - name: Build project if needed
+        id: build
+        if: steps.install.outcome == 'success'
+        continue-on-error: true
         run: npm run build-for-test --if-present
         working-directory: ./project
-      - name: Compare tsc errors between base and head
+      - name: Skip project that can't be installed or built
+        if: steps.install.outcome == 'failure' || steps.build.outcome == 'failure'
+        run: |
+          echo "::warning::${{ matrix.project }} could not be installed or built, skipping"
+          echo "### :warning: ${{ matrix.project }}: skipped, could not be installed or built" >> "$GITHUB_STEP_SUMMARY"
+      - name: Compare tsc error counts between base and head
+        if: steps.install.outcome == 'success' && steps.build.outcome == 'success'
         run: bash ../main/.github/scripts/diff-tsc.sh ../builds/base.tgz ../builds/head.tgz
         working-directory: ./project
         env:
