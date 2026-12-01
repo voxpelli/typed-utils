@@ -7,17 +7,20 @@ Operational notes for AI agents (and humans) working in this repository. Code st
 A change here is consumed by many projects pinning anything from `^1` to the latest major, so "the tests pass" isn't enough for a type change. The [Test External](.github/workflows/external.yml) workflow type checks the public dependents in [`dependents-data/`](dependents-data/README.md) with a **base** build (what the change is compared against) and a **head** build (the change), and fails only when head gives a dependent:
 
 - more `tsc` errors than base, or
-- an error at a location (file, line, column and error code) where base had none.
+- an error at a location (file, line, column and error code) where base had none, or
+- a `tsc` crash, out-of-memory or timeout with head when base completed, as its error count can't be trusted then.
 
 Error *messages* are not compared, because they quote this package's types and change wording whenever a signature does. A dependent's own problems (errors it already has, a failing install or build, no longer depending on this package) only produce warnings, so the dependents list never has to be kept in lockstep with them.
 
 To run the same comparison locally against one dependent:
 
 ```sh
-npm pack --pack-destination /some/dir                    # head build
-npm pack @voxpelli/typed-utils@<version> --pack-destination /some/dir  # or a base build from npm
+# Separate directories: a local build and a published release of the same
+# version get the same file name, so one would overwrite the other
+npm pack --pack-destination /some/head                                   # head build
+npm pack @voxpelli/typed-utils@<version> --pack-destination /some/base   # base build from npm
 cd <dependent> && npm install --ignore-scripts
-bash <this repo>/.github/scripts/diff-tsc.sh <base.tgz> <head.tgz>
+bash <this repo>/.github/scripts/diff-tsc.sh /some/base/<file>.tgz /some/head/<file>.tgz
 ```
 
 ### Dependents CI can't reach
@@ -25,10 +28,10 @@ bash <this repo>/.github/scripts/diff-tsc.sh <base.tgz> <head.tgz>
 Private dependents can't be checked by a public workflow. When a change needs them checked, do it locally and keep everything about them local: never name a private repository, quote its code or paste its results in an issue, PR, commit or comment. Aggregate counts are fine. The approach that has worked:
 
 - **Swap every installed copy of the package, not just the top-level one.** Monorepos and pnpm installs hold several copies (nested `node_modules`, the `.pnpm` store). Find them with `find <repo> -path '*/node_modules/@voxpelli/typed-utils'`, resolve symlinks, and replace each copy's contents with the unpacked tarball.
-- **Type check each package that depends on this one,** with its own `tsconfig.json`, and compare the same way as `diff-tsc.sh`.
+- **Type check each package that depends on this one,** with its own `tsconfig.json`, and also its `declaration.tsconfig.json` where it has one (declaration-only errors such as TS2742 don't show up otherwise). Compare the same way as `diff-tsc.sh`, including treating a head-only crash as a failure.
 - **Run repositories one at a time.** Some repositories import sibling checkouts through relative paths; checking several in parallel lets one read a sibling that is mid-install, which produced a false baseline of 166 "existing" errors that were 0 when run alone.
 - **Always include a negative control:** a deliberately broken head build (eg. a `.d.ts` where a guard accepts no keys). If a dependent that uses the changed functions doesn't fail on the control, its result means nothing; usually the code using the function isn't in its `tsconfig.json`.
-- **A dependent that needs a newer Node to install** can be installed with the engine check off (`--config.engine-strict=false` for pnpm); `tsc` doesn't depend on the Node version.
+- **A dependent whose `engines` excludes the Node you have** can be installed with the engine check off (`--config.engine-strict=false` for pnpm), as long as that Node still meets the dependent's TypeScript version's own minimum. An engines range is about running the project, not type checking it.
 
 ## Traps that have caused wrong conclusions
 
