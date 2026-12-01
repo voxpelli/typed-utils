@@ -26,7 +26,8 @@ on:
         type: boolean
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  # head_ref is only a branch name, so two fork PRs from eg. `patch-1` would cancel each other
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -36,6 +37,7 @@ jobs:
   pack:
     name: Pack base and head builds
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout head
         uses: actions/checkout@v6
@@ -79,11 +81,13 @@ jobs:
           path: |
             base.tgz
             head.tgz
-          retention-days: 1
+          # Lets "Re-run failed jobs" work for a while after the run
+          retention-days: 7
 
   read_external_projects:
     name: Read list of projects
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
     steps:
@@ -99,6 +103,8 @@ jobs:
     if: needs.read_external_projects.outputs.matrix != '[]'
     name: Test ${{ matrix.project }}
     runs-on: ubuntu-latest
+    # A run takes about a minute, diff-tsc.sh limits each tsc run to 5 minutes
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -118,12 +124,14 @@ jobs:
           persist-credentials: false
       - name: Check that project still depends on @voxpelli/typed-utils
         id: depends
+        env:
+          PROJECT_NAME: ${{ matrix.project }}
         run: |
           if jq -e '(.dependencies // {}) + (.devDependencies // {}) | has("@voxpelli/typed-utils")' package.json > /dev/null; then
             echo "uses=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::${{ matrix.project }} no longer depends on @voxpelli/typed-utils, skipping. Remove it from dependents-data/."
-            echo "### :warning: ${{ matrix.project }}: skipped, no longer depends on @voxpelli/typed-utils" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::${PROJECT_NAME} no longer depends on @voxpelli/typed-utils, skipping. Remove it from dependents-data/."
+            echo "### :warning: ${PROJECT_NAME}: skipped, no longer depends on @voxpelli/typed-utils" >> "$GITHUB_STEP_SUMMARY"
           fi
         working-directory: ./project
       - uses: actions/setup-node@v6
@@ -139,6 +147,8 @@ jobs:
         id: install
         if: steps.depends.outputs.uses == 'true'
         continue-on-error: true
+        # A timeout is a failure, which with continue-on-error skips the project
+        timeout-minutes: 10
         # Falls back to `npm install` also when `npm ci` fails, eg. when a
         # project's lock file is out of sync with its package.json
         run: |
@@ -150,13 +160,16 @@ jobs:
         id: build
         if: steps.install.outcome == 'success'
         continue-on-error: true
+        timeout-minutes: 10
         run: npm run build-for-test --if-present
         working-directory: ./project
       - name: Skip project that can't be installed or built
         if: steps.install.outcome == 'failure' || steps.build.outcome == 'failure'
+        env:
+          PROJECT_NAME: ${{ matrix.project }}
         run: |
-          echo "::warning::${{ matrix.project }} could not be installed or built, skipping"
-          echo "### :warning: ${{ matrix.project }}: skipped, could not be installed or built" >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::${PROJECT_NAME} could not be installed or built, skipping"
+          echo "### :warning: ${PROJECT_NAME}: skipped, could not be installed or built" >> "$GITHUB_STEP_SUMMARY"
       - name: Compare tsc error counts between base and head
         if: steps.install.outcome == 'success' && steps.build.outcome == 'success'
         run: bash ../main/.github/scripts/diff-tsc.sh ../builds/base.tgz ../builds/head.tgz
@@ -174,6 +187,7 @@ jobs:
     # A skipped job would satisfy required status checks, so this gate must
     # always run and assert its dependencies' results explicitly.
     if: always()
+    timeout-minutes: 5
     steps:
       - name: Assert all tests passed
         run: |
