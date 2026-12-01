@@ -1,0 +1,32 @@
+name: Lint CI
+
+# Keeps the GitHub Actions workflows and the shell scripts they run passing
+# actionlint and shellcheck
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: actionlint and shellcheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # The official image, which also runs shellcheck on the `run:` scripts
+      - name: Check workflow files
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color
+      - name: Check shell scripts
+        run: shellcheck --version && shellcheck .github/scripts/*.sh

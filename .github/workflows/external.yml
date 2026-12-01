@@ -103,8 +103,10 @@ jobs:
     if: needs.read_external_projects.outputs.matrix != '[]'
     name: Test ${{ matrix.project }}
     runs-on: ubuntu-latest
-    # A run takes about a minute, diff-tsc.sh limits each tsc run to 5 minutes
-    timeout-minutes: 30
+    # A run takes about a minute. Above the worst case of the step timeouts
+    # (install 10 + build 10 + up to four 5 minute tsc runs), so that a hang in
+    # a dependent ends as a skip rather than as a failed job
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
