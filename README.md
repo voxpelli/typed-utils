@@ -171,6 +171,14 @@ if (isObject(value)) {
 
 Returns `true` if `obj` is an object and contains the property `key`.
 
+Like the other key-based helpers (`isKeyWithType`, `isKeyWithValue`, `isOptionalKeyWithType`, their `assert*` counterparts and `getValueOfKeyWithType`), `key` can be any property key: a string, a number or a symbol. The check uses `key in obj`, so inherited keys count too, eg. well-known symbols such as `Symbol.toStringTag` that live on an object's prototype:
+
+```javascript
+if (isKeyWithValue(value, Symbol.toStringTag, 'AsyncGenerator')) {
+  // value is Record<typeof Symbol.toStringTag, string>
+}
+```
+
 #### `isType(value, type)`
 
 Returns `true` if `value` is of the given `type` (string literal, eg. `'string'`, `'number'`, `'array'`, `'null'` – same as returned by [`explainVariable()`](#explainvariablevalue)).

@@ -556,3 +556,60 @@ describe('isType exhaustive narrowing with assertTypeIsNever', () => {
     expect(process).type.toBe<(val: Input) => string>();
   });
 });
+
+function hasKey<T> (value: unknown, key: keyof T): boolean {
+  return isObjectWithKey(value, key);
+}
+
+describe('key-based guards with symbol and number keys', () => {
+  const sym: unique symbol = Symbol('test');
+
+  it('should narrow with a symbol key', () => {
+    const unknownValue: unknown = {};
+
+    if (isObjectWithKey(unknownValue, sym)) {
+      expect(unknownValue).type.toBe<Record<typeof sym, unknown>>();
+    }
+    if (isKeyWithType(unknownValue, sym, 'string')) {
+      expect(unknownValue).type.toBe<Record<typeof sym, string>>();
+    }
+    if (isOptionalKeyWithType(unknownValue, sym, 'string')) {
+      expect(unknownValue).type.toBe<Partial<Record<typeof sym, string>>>();
+    }
+  });
+
+  it('should narrow with a well-known symbol key', () => {
+    const unknownValue: unknown = {};
+
+    if (isKeyWithValue(unknownValue, Symbol.toStringTag, 'AsyncGenerator')) {
+      expect(unknownValue).type.toBe<Record<typeof Symbol.toStringTag, string>>();
+    }
+  });
+
+  it('should narrow with a number key', () => {
+    const arr: string[] = [];
+
+    if (isObjectWithKey(arr, 0)) {
+      expect(arr).type.toBe<string[] & Record<0, unknown>>();
+    }
+  });
+
+  it('should accept keys from keyof', () => {
+    expect(hasKey<{ foo: 1 }>({}, 'foo')).type.toBe<boolean>();
+  });
+
+  it('should keep inferring literal string keys', () => {
+    const unknownValue: unknown = {};
+
+    if (isObjectWithKey(unknownValue, 'foo')) {
+      expect(unknownValue).type.toBe<Record<'foo', unknown>>();
+    }
+  });
+
+  it('should reject keys that are not property keys', () => {
+    const unknownValue: unknown = {};
+
+    expect(isObjectWithKey(unknownValue, true)).type.toRaiseError();
+    expect(isKeyWithValue(unknownValue, {}, 'foo')).type.toRaiseError();
+  });
+});

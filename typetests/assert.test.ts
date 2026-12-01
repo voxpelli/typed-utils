@@ -472,3 +472,27 @@ describe('assertTypeIsNever as terminal statement', () => {
     expect(levelToNumber).type.toBe<(level: Level) => number>();
   });
 });
+
+describe('assert helpers with symbol keys', () => {
+  const sym: unique symbol = Symbol('test');
+
+  it('should narrow with assertObjectWithKey', () => {
+    const unknownValue: unknown = {};
+
+    assertObjectWithKey(unknownValue, sym);
+    expect(unknownValue).type.toBe<Record<typeof sym, unknown>>();
+  });
+
+  it('should narrow with assertKeyWithType', () => {
+    const unknownValue: unknown = {};
+
+    assertKeyWithType(unknownValue, sym, 'string');
+    expect(unknownValue).type.toBe<Record<typeof sym, string>>();
+  });
+
+  it('should reject keys that are not property keys', () => {
+    const unknownValue: unknown = {};
+
+    expect(assertObjectWithKey(unknownValue, true)).type.toRaiseError();
+  });
+});
