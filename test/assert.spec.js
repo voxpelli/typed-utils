@@ -372,3 +372,21 @@ describe('assert', () => {
     });
   });
 });
+
+describe('assert with symbol keys', () => {
+  const sym = Symbol('test');
+
+  it('should not throw when a symbol key matches', () => {
+    assert.doesNotThrow(() => assertObjectWithKey({ [sym]: 1 }, sym));
+    assert.doesNotThrow(() => assertKeyWithType({ [sym]: 'a' }, sym, 'string'));
+    assert.doesNotThrow(() => assertKeyWithValue({ [sym]: 'a' }, sym, 'a'));
+    assert.doesNotThrow(() => assertOptionalKeyWithType({}, sym, 'string'));
+  });
+
+  it('should throw assertion errors, not a TypeError from the message, for failing symbol keys', () => {
+    assert.throws(() => assertObjectWithKey({}, sym), { name: 'TypeHelpersAssertionError', message: /Expected key "Symbol\(test\)" to exist/ });
+    assert.throws(() => assertKeyWithType({ [sym]: 1 }, sym, 'string'), { name: 'TypeHelpersAssertionError', message: /Expected key "Symbol\(test\)" to have type "string"/ });
+    assert.throws(() => assertKeyWithValue({ [sym]: 1 }, sym, 2), (err) => err instanceof TypeHelpersAssertionError && err.message.includes('Expected key "Symbol(test)" to be strictly equal'));
+    assert.throws(() => assertOptionalKeyWithType({ [sym]: 1 }, sym, 'string'), { name: 'TypeHelpersAssertionError', message: /Expected existing key "Symbol\(test\)"/ });
+  });
+});

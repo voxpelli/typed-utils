@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
-  isArrayOfLiteralType, isKeyWithType, isKeyWithValue, isObjectValueType, isOptionalKeyWithType,
+  isArrayOfLiteralType, isKeyWithType, isKeyWithValue, isObjectValueType, isObjectWithKey, isOptionalKeyWithType,
 } from '../lib/is.js';
 
 describe('is', () => {
@@ -173,5 +173,36 @@ describe('is', () => {
       assert.strictEqual(isObjectValueType({ a: 'foo', b: null }, ['string', 'number']), false);
       assert.strictEqual(isObjectValueType({ x: 1, y: undefined }, ['string', 'boolean']), false);
     });
+  });
+});
+
+describe('is with symbol and number keys', () => {
+  const sym = Symbol('test');
+
+  it('isObjectWithKey() should support symbol and number keys', () => {
+    assert.strictEqual(isObjectWithKey({ [sym]: 1 }, sym), true);
+    assert.strictEqual(isObjectWithKey({}, sym), false);
+    assert.strictEqual(isObjectWithKey({ '0': 'a' }, 0), true);
+    assert.strictEqual(isObjectWithKey([1], 0), true);
+  });
+
+  it('isKeyWithType() and isOptionalKeyWithType() should support symbol keys', () => {
+    assert.strictEqual(isKeyWithType({ [sym]: 'a' }, sym, 'string'), true);
+    assert.strictEqual(isKeyWithType({ [sym]: 1 }, sym, 'string'), false);
+    assert.strictEqual(isOptionalKeyWithType({}, sym, 'string'), true);
+    assert.strictEqual(isOptionalKeyWithType({ [sym]: 1 }, sym, 'string'), false);
+  });
+
+  it('isKeyWithValue() should support symbol keys', () => {
+    assert.strictEqual(isKeyWithValue({ [sym]: 'a' }, sym, 'a'), true);
+    assert.strictEqual(isKeyWithValue({ [sym]: 'a' }, sym, 'b'), false);
+  });
+
+  it('should match inherited keys, such as well-known symbols on prototypes', () => {
+    // Pins the `key in obj` semantics: an async generator's Symbol.toStringTag lives on its prototype
+    const asyncGenerator = (async function * () {})();
+
+    assert.strictEqual(Object.hasOwn(asyncGenerator, Symbol.toStringTag), false);
+    assert.strictEqual(isKeyWithValue(asyncGenerator, Symbol.toStringTag, 'AsyncGenerator'), true);
   });
 });
