@@ -91,6 +91,8 @@ jobs:
 
   test_external:
     needs: [pack, read_external_projects]
+    # An empty list (eg. retesting an empty failures.json) can't form a matrix
+    if: needs.read_external_projects.outputs.matrix != '[]'
     name: Test ${{ matrix.project }}
     runs-on: ubuntu-latest
     strategy:
