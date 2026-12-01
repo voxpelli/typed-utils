@@ -2,7 +2,11 @@
 # Checks whether a change to @voxpelli/typed-utils adds `tsc` errors to a
 # dependent project: type checks the project with a "base" build (what the
 # change is compared against) and a "head" build (the change), and fails only
-# if head has more errors than base.
+# if head has more errors than base, or has an error at a location where base
+# had none. The latter catches a new error that's hidden in the count because
+# the change also fixes an old one. Errors are matched on location and error
+# code, not on the message, as messages quote types from this package. The
+# dependent's code is the same in both runs, so locations can't shift.
 #
 # It also fails if tsc crashes, runs out of memory or times out with head but
 # not with base, as the count can't be trusted then.
@@ -105,10 +109,26 @@ esac
 base_count=$(wc -l < "$OUT/tsc-base.txt")
 head_count=$(wc -l < "$OUT/tsc-head.txt")
 
-echo "tsc errors: ${base_count} with base, ${head_count} with head"
+# "file(line,col): error TS1234: message" -> "file(line,col): error TS1234"
+error_keys () {
+  sed -E 's/^(.*: )?(error TS[0-9]+):.*$/\1\2/' "$1" | sort -u
+}
+error_keys "$OUT/tsc-base.txt" > "$OUT/keys-base.txt"
+error_keys "$OUT/tsc-head.txt" > "$OUT/keys-head.txt"
+comm -13 "$OUT/keys-base.txt" "$OUT/keys-head.txt" > "$OUT/keys-new.txt"
+new_count=$(wc -l < "$OUT/keys-new.txt")
+
+echo "tsc errors: ${base_count} with base, ${head_count} with head, ${new_count} at new locations"
+
+failed=false
+if [ "$head_count" -gt "$base_count" ] || [ "$new_count" -gt 0 ]; then
+  failed=true
+fi
 
 if [ "$head_count" -gt "$base_count" ]; then
   status=":x: ${PROJECT_NAME}: $((head_count - base_count)) more \`tsc\` error(s) with head"
+elif [ "$new_count" -gt 0 ]; then
+  status=":x: ${PROJECT_NAME}: ${new_count} \`tsc\` error(s) at new locations with head"
 elif [ "$base_count" -gt 0 ]; then
   status=":warning: ${PROJECT_NAME}: no added \`tsc\` errors, but ${base_count} already with base"
   echo "::warning::${PROJECT_NAME}: ${base_count} tsc error(s) already with the base build, unrelated to this change"
@@ -119,9 +139,18 @@ fi
 {
   echo "### ${status}"
   echo
-  echo "| \`tsc\` errors | base | head |"
-  echo "|---|---:|---:|"
-  echo "| count | ${base_count} | ${head_count} |"
+  echo "| \`tsc\` errors | base | head | at new locations |"
+  echo "|---|---:|---:|---:|"
+  echo "| count | ${base_count} | ${head_count} | ${new_count} |"
+  if [ -s "$OUT/keys-new.txt" ]; then
+    echo
+    echo "<details open><summary>Errors at new locations with head</summary>"
+    echo
+    echo '```'
+    cat "$OUT/keys-new.txt"
+    echo '```'
+    echo "</details>"
+  fi
   for label in head base; do
     if [ -s "$OUT/tsc-$label.txt" ]; then
       echo
@@ -135,9 +164,14 @@ fi
   done
 } >> "$SUMMARY"
 
-if [ "$head_count" -gt "$base_count" ]; then
+if [ "$failed" = true ]; then
   echo "Errors with head:"
   cat "$OUT/tsc-head.txt"
-  echo "::error::${PROJECT_NAME}: $((head_count - base_count)) more tsc error(s) with the head build of @voxpelli/typed-utils than with base"
+  if [ "$head_count" -gt "$base_count" ]; then
+    echo "::error::${PROJECT_NAME}: $((head_count - base_count)) more tsc error(s) with the head build of @voxpelli/typed-utils than with base"
+  fi
+  if [ "$new_count" -gt 0 ]; then
+    echo "::error::${PROJECT_NAME}: ${new_count} tsc error(s) at locations where the base build of @voxpelli/typed-utils had none"
+  fi
   exit 1
 fi
