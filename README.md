@@ -414,7 +414,7 @@ It used to treat a non-array as an empty array and pass, while asserting that th
 
 #### `FrozenSet`'s `frozen` is read-only
 
-`frozen` is now a getter that is always `true`. Assigning to it no longer type checks and throws at runtime. Setting `frozen = false` used to make `add()` work again (`delete()` and `clear()` always threw).
+`frozen` is now a getter that is always `true`. Assigning to it no longer type checks, and at runtime it throws in strict mode code, such as ES modules, and is ignored otherwise. Setting `frozen = false` used to make `add()` work again (`delete()` and `clear()` always threw).
 
 The constructor takes the same arguments as `Set`'s, so any iterable, `null` or no argument, instead of only an array. `FrozenSet` from 5.x and 6.x stay assignable to each other, and a plain `Set` still isn't accepted where a `FrozenSet` is expected.
 
@@ -422,7 +422,7 @@ The constructor takes the same arguments as `Set`'s, so any iterable, `null` or 
 
 `getObjectValueByPath()`, `getStringValueByPath()` and `getValueByPath()` throw if `__proto__`, `constructor` or `prototype` appears anywhere in the path. They used to throw only when the walk reached that key, so eg. `getValueByPath({}, 'a.__proto__.b')` returned `undefined`. With `createIfMissing`, nothing is created before the error.
 
-They also check what the path is made of: the path must be a string or an array, and each segment a string or a finite number. Anything else throws a `TypeError`. Number segments, eg. `['items', 1]`, work as before.
+They also check what the path is made of: the path must be a string or an array, and each segment a string or a finite number. Anything else throws a `TypeError`. Number segments, eg. `['items', 1]`, are accepted at runtime as before, though the declared type stays `string[]`. A last segment of `0` now works too: `getValueByPath(obj, ['items', 0])` used to return `undefined`.
 
 ### From 4.x to 5.x
 
