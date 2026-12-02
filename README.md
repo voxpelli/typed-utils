@@ -396,6 +396,7 @@ Notes:
 * Throws eagerly on mutation attempts—no silent failures.
 * Can be created from any iterable, or with no argument for an empty set.
 * If you need deep immutability of nested values, freeze those separately; `FrozenSet` only prevents structural changes to the set itself.
+* It guards against accidental mutation, not deliberate tampering: `Set.prototype.add.call(frozenSet, value)` still adds to it.
 
 ## Migration
 

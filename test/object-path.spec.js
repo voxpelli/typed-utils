@@ -199,6 +199,12 @@ describe('object path helpers', () => {
       }
     });
 
+    it('should throw before creating any missing objects', () => {
+      const obj = {};
+      assert.throws(() => getObjectValueByPath(obj, 'a.b.__proto__.c', true), /Do not include "__proto__" in your path/);
+      assert.deepStrictEqual(obj, {});
+    });
+
     it('should throw on a forbidden key even when the value is not an object', () => {
       assert.throws(() => getObjectValueByPath({ foo: 1 }, 'foo.prototype'), /Do not include "prototype" in your path/);
     });
