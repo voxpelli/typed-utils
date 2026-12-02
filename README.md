@@ -398,9 +398,9 @@ Notes:
 
 ### From 5.x to 6.x
 
-#### Node.js 22.22.2 or newer
+#### Node.js 22.22.2, 24.15.0 or 26 and newer
 
-`engines.node` is now `^22.22.2 || ^24.15.0 || >=26.0.0`. Node 20 is no longer supported. `engines.typescript` is unchanged at `>=5.9`.
+`engines.node` is now `^22.22.2 || ^24.15.0 || >=26.0.0`, from `^20.19.0 || ^22.13.0 || >=24.0.0`. This drops Node 20, Node 22 before 22.22.2, Node 24 before 24.15.0, and Node 25. `engines.typescript` is unchanged at `>=5.9`.
 
 #### Key-based helpers accept any `PropertyKey`
 
@@ -416,7 +416,7 @@ It used to treat a non-array as an empty array and pass, while asserting that th
 
 Code reading or writing `set.frozen` no longer type checks. The set is always frozen once constructed, so a read can be replaced with `true`. Writing `frozen = false` used to unfreeze the set and is no longer possible.
 
-The constructor also accepts any iterable, or no argument, instead of only an array.
+The constructor takes the same arguments as `Set`'s, so any iterable or no argument, instead of only an array. `FrozenSet` stays distinct from `Set` in types: a plain `Set` isn't accepted where a `FrozenSet` is expected.
 
 #### Object path helpers check the whole path first
 
@@ -424,9 +424,9 @@ The constructor also accepts any iterable, or no argument, instead of only an ar
 
 ### From 4.x to 5.x
 
-#### Node.js 20.19 or newer, TypeScript 5.9 or newer
+#### Node.js 20.19, 22.13 or 24 and newer, TypeScript 5.9 or newer
 
-`engines.node` is `^20.19.0 || ^22.13.0 || >=24.0.0`, and `engines.typescript` is `>=5.9`.
+`engines.node` is `^20.19.0 || ^22.13.0 || >=24.0.0`, from `^20.11.0 || >=22.0.0`. This drops Node 20 before 20.19.0, Node 22 before 22.13.0, and Node 23. `engines.typescript` is `>=5.9`, from `>=5.8`.
 
 #### Object key helpers no longer accept primitives
 
