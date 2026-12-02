@@ -412,15 +412,17 @@ Existing calls compile as before, but types derived from these signatures widen 
 
 It used to treat a non-array as an empty array and pass, while asserting that the value was an array. It now throws a `TypeHelpersAssertionError`. If you relied on the old behaviour, check with `Array.isArray()` first.
 
-#### `FrozenSet` no longer has a public `frozen` field
+#### `FrozenSet`'s `frozen` is read-only
 
-Code reading or writing `set.frozen` no longer type checks. The set is always frozen once constructed, so a read can be replaced with `true`. Writing `frozen = false` used to unfreeze the set and is no longer possible.
+`frozen` is now a getter that is always `true`. Assigning to it no longer type checks and throws at runtime. Setting `frozen = false` used to make `add()` work again (`delete()` and `clear()` always threw).
 
-The constructor takes the same arguments as `Set`'s, so any iterable or no argument, instead of only an array. `FrozenSet` stays distinct from `Set` in types: a plain `Set` isn't accepted where a `FrozenSet` is expected.
+The constructor takes the same arguments as `Set`'s, so any iterable, `null` or no argument, instead of only an array. `FrozenSet` from 5.x and 6.x stay assignable to each other, and a plain `Set` still isn't accepted where a `FrozenSet` is expected.
 
 #### Object path helpers check the whole path first
 
 `getObjectValueByPath()`, `getStringValueByPath()` and `getValueByPath()` throw if `__proto__`, `constructor` or `prototype` appears anywhere in the path. They used to throw only when the walk reached that key, so eg. `getValueByPath({}, 'a.__proto__.b')` returned `undefined`. With `createIfMissing`, nothing is created before the error.
+
+They also check what the path is made of: the path must be a string or an array, and each segment a string or a finite number. Anything else throws a `TypeError`. Number segments, eg. `['items', 1]`, work as before.
 
 ### From 4.x to 5.x
 
