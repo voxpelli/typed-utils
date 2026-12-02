@@ -226,11 +226,14 @@ describe('assert', () => {
       assert.throws(() => assertArrayOfLiteralType(['foo', 123], 'string', 'Custom message'), { name: 'TypeHelpersAssertionError', message: /Custom message/ });
     });
 
-    it('should handle non-array values gracefully', () => {
-      // Non-arrays should not throw (iterates over empty array)
-      assert.doesNotThrow(() => assertArrayOfLiteralType('not an array', 'string'));
-      assert.doesNotThrow(() => assertArrayOfLiteralType(null, 'string'));
-      assert.doesNotThrow(() => assertArrayOfLiteralType(undefined, 'string'));
+    it('should throw for non-array values', () => {
+      for (const value of ['not an array', null, undefined, {}, new Set(['a'])]) {
+        assert.throws(() => assertArrayOfLiteralType(value, 'string'), { name: 'TypeHelpersAssertionError', message: /^Expected an array, but got:/ });
+      }
+    });
+
+    it('should use the custom error message for non-array values', () => {
+      assert.throws(() => assertArrayOfLiteralType('not an array', 'string', 'Custom message'), { name: 'TypeHelpersAssertionError', message: /^Custom message / });
     });
   });
 

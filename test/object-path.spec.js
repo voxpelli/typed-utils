@@ -186,4 +186,21 @@ describe('object path helpers', () => {
       assert.deepStrictEqual(result, { value: null });
     });
   });
+
+  describe('path validation', () => {
+    it('should throw on a forbidden key even when an earlier part of the path is missing', () => {
+      for (const key of ['__proto__', 'constructor', 'prototype']) {
+        const isPathError = (/** @type {unknown} */ err) => err instanceof Error && err.message.includes(`Do not include "${key}" in your path`);
+
+        assert.throws(() => getObjectValueByPath(referenceObject(), `missing.${key}`), isPathError);
+        assert.throws(() => getObjectValueByPath(referenceObject(), ['missing', key, 'deeper']), isPathError);
+        assert.throws(() => getValueByPath(referenceObject(), `missing.${key}.deeper`), isPathError);
+        assert.throws(() => getStringValueByPath(referenceObject(), `missing.${key}.deeper`), isPathError);
+      }
+    });
+
+    it('should throw on a forbidden key even when the value is not an object', () => {
+      assert.throws(() => getObjectValueByPath({ foo: 1 }, 'foo.prototype'), /Do not include "prototype" in your path/);
+    });
+  });
 });

@@ -28,5 +28,30 @@ describe('set helpers', () => {
         result.clear();
       });
     });
+
+    it('should construct from any iterable, or nothing', () => {
+      assert.deepStrictEqual([...new FrozenSet(new Set([1, 2, 3]))], [1, 2, 3]);
+      assert.deepStrictEqual([...new FrozenSet(new Map([['a', 1]]).keys())], ['a']);
+      assert.strictEqual(new FrozenSet().size, 0);
+    });
+
+    it('should throw a TypeError on every mutation method', () => {
+      const result = new FrozenSet(['abc']);
+      // @ts-expect-error
+      assert.throws(() => result.add('xyz'), { name: 'TypeError', message: 'Cannot modify frozen set' });
+      // @ts-expect-error
+      assert.throws(() => result.delete('abc'), { name: 'TypeError', message: 'Cannot modify frozen set' });
+      assert.throws(() => result.clear(), { name: 'TypeError', message: 'Cannot modify frozen set' });
+      assert.deepStrictEqual([...result], ['abc']);
+    });
+
+    it('should have no public property that unfreezes it', () => {
+      const result = new FrozenSet(['abc']);
+      assert.deepStrictEqual(Object.keys(result), []);
+      // @ts-expect-error
+      result.frozen = false;
+      // @ts-expect-error
+      assert.throws(() => result.add('xyz'), { name: 'TypeError', message: 'Cannot modify frozen set' });
+    });
   });
 });

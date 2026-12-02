@@ -134,7 +134,7 @@ Asserts that `obj` is an object and either does not contain the property `key`, 
 
 #### `assertArrayOfLiteralType(value, type, [message])`
 
-Asserts that `value` is an array where every element is of the given `type` (string literal, eg. `'string'`, `'number'`, `'array'`, `'null'`). Throws an error if any element fails the type check. Optional custom error message.
+Asserts that `value` is an array where every element is of the given `type` (string literal, eg. `'string'`, `'number'`, `'array'`, `'null'`). Throws an error if `value` isn't an array or if any element fails the type check. Optional custom error message.
 
 Supports union types by passing an array of type names:
 
@@ -314,6 +314,8 @@ if (hasOwnAll(maybe, key)) {
 
 ### Object Path
 
+All three helpers throw if any key in `path` is `__proto__`, `constructor` or `prototype`, wherever in the path it is, to guard against prototype pollution.
+
 #### `getObjectValueByPath(obj, path, createIfMissing)`
 
 Returns the object at the given path within `obj`, where `path` can be a string (dot-separated) or an array of strings. If `createIfMissing` is `true`, missing objects along the path are created. Returns `false` if a non-object is encountered, or `undefined` if the path does not exist.
@@ -392,6 +394,7 @@ const frozen = new FrozenSet(regular); // copies current contents; further chang
 Notes:
 * Still inherits all read-only / iteration behavior from `Set` (eg. `for...of`, spread, `keys()`, `values()`).
 * Throws eagerly on mutation attempts—no silent failures.
+* Can be created from any iterable, or with no argument for an empty set.
 * If you need deep immutability of nested values, freeze those separately; `FrozenSet` only prevents structural changes to the set itself.
 
 ## Migration
