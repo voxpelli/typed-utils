@@ -19,6 +19,10 @@ describe('FrozenSet', () => {
     expect(new FrozenSet<string>()).type.toBe<FrozenSet<string>>();
   });
 
+  it('should not accept a plain Set where a FrozenSet is expected', () => {
+    expect(new Set([1])).type.not.toBeAssignableTo<FrozenSet<number>>();
+  });
+
   it('should not expose a public frozen property', () => {
     const foo = new FrozenSet([1]);
 

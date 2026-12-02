@@ -233,7 +233,7 @@ describe('assert', () => {
     });
 
     it('should use the custom error message for non-array values', () => {
-      assert.throws(() => assertArrayOfLiteralType('not an array', 'string', 'Custom message'), { name: 'TypeHelpersAssertionError', message: /^Custom message / });
+      assert.throws(() => assertArrayOfLiteralType('not an array', 'string', 'Custom message'), { name: 'TypeHelpersAssertionError', message: /^Custom message: expected an array, but got: / });
     });
   });
 

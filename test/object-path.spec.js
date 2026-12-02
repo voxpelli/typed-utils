@@ -199,6 +199,13 @@ describe('object path helpers', () => {
       }
     });
 
+    it('should not modify a path array passed in', () => {
+      const path = ['foo', 'bar'];
+      assert.deepStrictEqual(getValueByPath(referenceObject(), path), { value: 123 });
+      getObjectValueByPath(referenceObject(), path);
+      assert.deepStrictEqual(path, ['foo', 'bar']);
+    });
+
     it('should throw before creating any missing objects', () => {
       const obj = {};
       assert.throws(() => getObjectValueByPath(obj, 'a.b.__proto__.c', true), /Do not include "__proto__" in your path/);
