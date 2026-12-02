@@ -226,8 +226,9 @@ describe('object path helpers', () => {
   });
 
   describe('path segment types', () => {
-    it('should accept finite numbers as segments', () => {
+    it('should accept finite numbers as segments, including a last segment of 0', () => {
       assert.deepStrictEqual(getValueByPath({ items: ['a', 'b'] }, asPath(['items', 1])), { value: 'b' });
+      assert.deepStrictEqual(getValueByPath({ items: ['a', 'b'] }, asPath(['items', 0])), { value: 'a' });
     });
 
     it('should reject segments that are neither strings nor finite numbers', () => {
