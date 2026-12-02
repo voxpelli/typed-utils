@@ -19,7 +19,7 @@ To run the same comparison locally against one dependent, use the same baseline 
 # Separate directories: two builds of the same version get the same file
 # name, so one would overwrite the other. `npm pack` runs `prepack`, which
 # builds the type declarations. `npm pack` doesn't create the destination.
-mkdir -p /some/base /some/head
+mkdir -p /some/base /some/head && rm -f /some/base/*.tgz /some/head/*.tgz   # no stale builds
 git worktree add /some/base-src <PR base commit>
 (cd /some/base-src && npm install --ignore-scripts && npm pack --pack-destination /some/base)
 npm install --ignore-scripts && npm pack --pack-destination /some/head      # head, from this checkout
@@ -27,9 +27,10 @@ npm install --ignore-scripts && npm pack --pack-destination /some/head      # he
 #   npm pack @voxpelli/typed-utils@<version> --pack-destination /some/base
 
 cd <dependent>
-npm install --ignore-scripts
-npm run build-for-test --if-present   # as the workflow does, for dependents that generate files
-bash <this repo>/.github/scripts/diff-tsc.sh /some/base/<file>.tgz /some/head/<file>.tgz
+# Install as the workflow does
+{ [ -f package-lock.json ] && npm ci --ignore-scripts --force; } || npm install --ignore-scripts --force
+npm run build-for-test --if-present &&   # as the workflow does, for dependents that generate files
+  bash <this repo>/.github/scripts/diff-tsc.sh /some/base/<file>.tgz /some/head/<file>.tgz
 ```
 
 ### Dependents CI can't reach
