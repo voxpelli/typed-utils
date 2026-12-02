@@ -396,6 +396,49 @@ Notes:
 
 ## Migration
 
+### From 5.x to 6.x
+
+#### Node.js 22.22.2 or newer
+
+`engines.node` is now `^22.22.2 || ^24.15.0 || >=26.0.0`. Node 20 is no longer supported. `engines.typescript` is unchanged at `>=5.9`.
+
+#### Key-based helpers accept any `PropertyKey`
+
+The key parameter of `isObjectWithKey`, `isKeyWithType`, `isKeyWithValue`, `isOptionalKeyWithType`, their `assert*` counterparts and `getValueOfKeyWithType` is typed as `PropertyKey` instead of `string`, so symbol and number keys work, eg. `isKeyWithValue(value, Symbol.toStringTag, 'AsyncGenerator')`.
+
+Existing calls compile as before, but types derived from these signatures widen too: eg. `Parameters<typeof isObjectWithKey>[1]` is now `PropertyKey`, not `string`, so assigning it to a `string` needs a narrowing check first.
+
+#### `assertArrayOfLiteralType()` throws on non-arrays
+
+It used to treat a non-array as an empty array and pass, while asserting that the value was an array. It now throws a `TypeHelpersAssertionError`. If you relied on the old behaviour, check with `Array.isArray()` first.
+
+#### `FrozenSet` no longer has a public `frozen` field
+
+Code reading or writing `set.frozen` no longer type checks. The set is always frozen once constructed, so a read can be replaced with `true`. Writing `frozen = false` used to unfreeze the set and is no longer possible.
+
+The constructor also accepts any iterable, or no argument, instead of only an array.
+
+#### Object path helpers check the whole path first
+
+`getObjectValueByPath()`, `getStringValueByPath()` and `getValueByPath()` throw if `__proto__`, `constructor` or `prototype` appears anywhere in the path. They used to throw only when the walk reached that key, so eg. `getValueByPath({}, 'a.__proto__.b')` returned `undefined`. With `createIfMissing`, nothing is created before the error.
+
+### From 4.x to 5.x
+
+#### Node.js 20.19 or newer, TypeScript 5.9 or newer
+
+`engines.node` is `^20.19.0 || ^22.13.0 || >=24.0.0`, and `engines.typescript` is `>=5.9`.
+
+#### Object key helpers no longer accept primitives
+
+`typedObjectKeys()`, `typedObjectKeysAll()`, `hasOwn()`, `hasOwnAll()` and the `ObjectKeysAll` type require `T extends object` rather than `T extends {}`. A primitive argument, or a union that includes one, no longer type checks:
+
+```javascript
+typedObjectKeys('abc');            // 4.x: ok, 5.x: TS2345
+hasOwn(maybeStringOrObject, 'x'); // 4.x: ok, 5.x: TS2345 if the union includes a primitive
+```
+
+Narrow the value first, eg. with `isObject()`, or for strings use `Object.keys()` directly.
+
 ### From 3.x to 4.x
 
 #### `LiteralTypes['object']` changed back from `Record<string, unknown>` to `object`
