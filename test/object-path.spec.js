@@ -3,6 +3,14 @@ import { describe, it } from 'node:test';
 
 import { getObjectValueByPath, getStringValueByPath, getValueByPath } from '../lib/object-path.js';
 
+/**
+ * Lets a test pass a path its declared type doesn't allow
+ *
+ * @param {unknown} path
+ * @returns {string[]}
+ */
+const asPath = (path) => /** @type {string[]} */ (path);
+
 const referenceObject = () => ({
   foo: {
     bar: 123,
@@ -214,6 +222,50 @@ describe('object path helpers', () => {
 
     it('should throw on a forbidden key even when the value is not an object', () => {
       assert.throws(() => getObjectValueByPath({ foo: 1 }, 'foo.prototype'), /Do not include "prototype" in your path/);
+    });
+  });
+
+  describe('path segment types', () => {
+    it('should accept finite numbers as segments', () => {
+      assert.deepStrictEqual(getValueByPath({ items: ['a', 'b'] }, asPath(['items', 1])), { value: 'b' });
+    });
+
+    it('should reject segments that are neither strings nor finite numbers', () => {
+      /** @type {unknown[]} */
+      const segments = [
+        ['__proto__'],
+        new String('__proto__'), // eslint-disable-line unicorn/new-for-builtins, no-new-wrappers
+        { toString: () => '__proto__' },
+        { [Symbol.toPrimitive]: () => '__proto__' },
+        undefined,
+        Symbol('x'),
+        true,
+        Number.NaN,
+      ];
+
+      for (const segment of segments) {
+        try {
+          assert.throws(() => getObjectValueByPath({}, asPath([segment, 'pathSegmentTest']), true), TypeError);
+          assert.throws(() => getObjectValueByPath({}, asPath([segment])), TypeError);
+          assert.throws(() => getValueByPath({}, asPath([segment, 'toString'])), TypeError);
+          assert.throws(() => getStringValueByPath({}, asPath([segment, 'toString'])), TypeError);
+          assert.strictEqual(Object.hasOwn(Object.prototype, 'pathSegmentTest'), false);
+        } finally {
+          // @ts-expect-error -- cleanup in case the check regresses
+          delete Object.prototype.pathSegmentTest;
+        }
+      }
+    });
+
+    it('should reject a path that is neither a string nor an array', () => {
+      const path = /** @type {string} */ (/** @type {unknown} */ ({ split: () => [['__proto__'], 'pathSegmentTest'] }));
+      try {
+        assert.throws(() => getObjectValueByPath({}, path, true), TypeError);
+        assert.strictEqual(Object.hasOwn(Object.prototype, 'pathSegmentTest'), false);
+      } finally {
+        // @ts-expect-error -- cleanup in case the check regresses
+        delete Object.prototype.pathSegmentTest;
+      }
     });
   });
 });

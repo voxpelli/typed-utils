@@ -23,10 +23,21 @@ describe('FrozenSet', () => {
     expect(new Set([1])).type.not.toBeAssignableTo<FrozenSet<number>>();
   });
 
-  it('should not expose a public frozen property', () => {
+  it('should have a read-only frozen property', () => {
     const foo = new FrozenSet([1]);
 
-    expect(foo).type.not.toHaveProperty('frozen');
+    expect(foo.frozen).type.toBe<boolean>();
+    // @ts-expect-error Cannot assign to 'frozen' because it is a read-only property
+    foo.frozen = false;
+  });
+
+  it('should stay compatible with an identically declared FrozenSet from another copy of the package', () => {
+    // Structural, like two installed versions of this package: no #private brand
+    interface OtherFrozenSet<T> extends Set<T> {
+      readonly frozen: boolean;
+    }
+
+    expect(new FrozenSet([1])).type.toBeAssignableTo<OtherFrozenSet<number>>();
   });
 
   it('should be convertible to Set', () => {

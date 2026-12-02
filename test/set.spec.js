@@ -45,11 +45,13 @@ describe('set helpers', () => {
       assert.deepStrictEqual([...result], ['abc']);
     });
 
-    it('should have no public property that unfreezes it', () => {
+    it('should have a read-only frozen property', () => {
       const result = new FrozenSet(['abc']);
+      assert.strictEqual(result.frozen, true);
       assert.deepStrictEqual(Object.keys(result), []);
       // @ts-expect-error
-      result.frozen = false;
+      assert.throws(() => { result.frozen = false; }, TypeError);
+      assert.strictEqual(result.frozen, true);
       // @ts-expect-error
       assert.throws(() => result.add('xyz'), { name: 'TypeError', message: 'Cannot modify frozen set' });
     });

@@ -314,7 +314,7 @@ if (hasOwnAll(maybe, key)) {
 
 ### Object Path
 
-When `obj` is an object, all three helpers throw if any key in `path` is `__proto__`, `constructor` or `prototype`, wherever in the path it is, to guard against prototype pollution. When `obj` isn't an object they return `false` without looking at `path`.
+When `obj` is an object, all three helpers check `path` before using it: each key must be a string (or a finite number), and they throw if any key is `__proto__`, `constructor` or `prototype`, wherever in the path it is, to guard against prototype pollution. When `obj` isn't an object they return `false` without looking at `path`.
 
 #### `getObjectValueByPath(obj, path, createIfMissing)`
 
@@ -394,7 +394,8 @@ const frozen = new FrozenSet(regular); // copies current contents; further chang
 Notes:
 * Still inherits all read-only / iteration behavior from `Set` (eg. `for...of`, spread, `keys()`, `values()`).
 * Throws eagerly on mutation attempts—no silent failures.
-* Can be created from any iterable, like `Set`, so a string gives a set of its characters. With no argument it's empty; give the type explicitly then, eg. `new FrozenSet<string>()`, as it otherwise defaults to `FrozenSet<unknown>`.
+* Can be created from any iterable, like `Set`, so a string gives a set of its characters. With no argument it's empty; give the type explicitly then, eg. `new FrozenSet<string>()` or with a JSDoc `@type`, as it otherwise defaults to `FrozenSet<unknown>`.
+* Has a read-only `frozen` property that is always `true`. It also keeps a plain `Set` from type checking where a `FrozenSet` is expected.
 * If you need deep immutability of nested values, freeze those separately; `FrozenSet` only prevents structural changes to the set itself.
 * It guards against accidental mutation, not deliberate tampering: `Set.prototype.add.call(frozenSet, value)` still adds to it.
 
