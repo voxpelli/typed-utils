@@ -5,7 +5,8 @@ import { getObjectValueByPath, getStringValueByPath, getValueByPath } from '../l
 
 const doc = () => ({
   // eslint-disable-next-line unicorn/no-null
-  a: { b: { s: 'deep', n: 0, e: '', nul: null }, arr: ['x', { q: 'r' }] },
+  a: { b: { s: 'deep', n: 0, e: '', nul: null, '': 'hidden' }, arr: ['x', { q: 'r' }] },
+  '': { s: 'mid' },
   top: 'str',
   fn: Object.assign(() => {}, { b: 'on a function' }),
 });
@@ -213,6 +214,8 @@ describe('object path helpers', () => {
       ['a.b.missing',    undefined,         undefined],
       ['missing.deeper', undefined,         undefined],
       ['a..b',           undefined,         undefined],
+      ['.s',             { value: 'mid' },  'mid'],      // an empty segment is a key...
+      ['a.b.',           undefined,         undefined],  // ...except last, where it's never looked up
       ['',               undefined,         undefined],
       ['top.length',     false,             false],      // primitives aren't traversed
       ['fn.b',           false,             false],      // nor are functions
@@ -279,7 +282,8 @@ describe('object path helpers', () => {
       assert.deepStrictEqual(getObjectValueByPath(obj, 'a.c.d', true), {});
       assert.strictEqual(getObjectValueByPath(obj, 'a.b.e', true), false);
       assert.deepStrictEqual(getObjectValueByPath(obj, /** @type {string[]} */ (/** @type {unknown} */ (['a', 'c', 1])), true), {});
-      assert.deepStrictEqual(obj, { a: { b: 'x', c: { d: {}, '1': {} } } });
+      assert.deepStrictEqual(getObjectValueByPath(obj, 'a.c.', true), {}); // here an empty last segment is a key
+      assert.deepStrictEqual(obj, { a: { b: 'x', c: { d: {}, '1': {}, '': {} } } });
     });
 
     it('throws when a missing object would have to be created in a frozen one', () => {

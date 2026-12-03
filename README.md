@@ -316,6 +316,8 @@ if (hasOwnAll(maybe, key)) {
 
 When `obj` is an object, all three helpers check `path` before using it: each key must be a string (finite numbers are also accepted at runtime, though the declared type is `string[]`), and they throw if any key is `__proto__`, `constructor` or `prototype`, wherever in the path it is, to guard against prototype pollution. When `obj` isn't an object they return `false` without looking at `path`.
 
+An empty segment, as in `'a..b'` or `'a.'`, is the key `''`. The exception is the last segment of `getValueByPath()` and `getStringValueByPath()`: when it's empty they return `undefined`, even if `''` exists.
+
 #### `getObjectValueByPath(obj, path, createIfMissing)`
 
 Returns the object at the given path within `obj`, where `path` can be a string (dot-separated) or an array of strings. If `createIfMissing` is `true`, missing objects along the path are created. Returns `false` if a non-object is encountered, or `undefined` if the path does not exist.
