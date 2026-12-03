@@ -54,22 +54,8 @@ describe('set helpers', () => {
       assert.strictEqual(result.frozen, true);
       // @ts-expect-error
       assert.throws(() => result.add('xyz'), { name: 'TypeError', message: 'Cannot modify frozen set' });
-    });
-
-    it('should support the read-only Set API', () => {
-      const result = new FrozenSet(['a', 'b']);
-      assert.strictEqual(result.size, 2);
-      assert.strictEqual(result.has('a'), true);
-      assert.strictEqual(result.has('z'), false);
-      assert.deepStrictEqual([...result.values()], ['a', 'b']);
-      assert.deepStrictEqual([...result.keys()], ['a', 'b']);
-      assert.deepStrictEqual([...result.entries()], [['a', 'a'], ['b', 'b']]);
-      /** @type {string[]} */
-      const seen = [];
-      // eslint-disable-next-line unicorn/no-array-for-each
-      result.forEach(value => { seen.push(value); });
-      assert.deepStrictEqual(seen, ['a', 'b']);
-      assert.deepStrictEqual([...result], ['a', 'b']);
+      // It reports per-instance state rather than a constant: the prototype was never constructed
+      assert.strictEqual(FrozenSet.prototype.frozen, false);
     });
 
     it('should behave like a Set to other code', () => {

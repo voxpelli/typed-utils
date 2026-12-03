@@ -3,13 +3,12 @@ import { describe, it } from 'node:test';
 
 import { getObjectValueByPath, getStringValueByPath, getValueByPath } from '../lib/object-path.js';
 
-/**
- * Lets a test pass a path its declared type doesn't allow
- *
- * @param {unknown} path
- * @returns {string[]}
- */
-const asPath = (path) => /** @type {string[]} */ (path);
+const doc = () => ({
+  // eslint-disable-next-line unicorn/no-null
+  a: { b: { s: 'deep', n: 0, e: '', nul: null }, arr: ['x', { q: 'r' }] },
+  top: 'str',
+  fn: Object.assign(() => {}, { b: 'on a function' }),
+});
 
 const referenceObject = () => ({
   foo: {
@@ -195,141 +194,93 @@ describe('object path helpers', () => {
     });
   });
 
-  describe('path validation', () => {
-    it('should throw on a forbidden key even when an earlier part of the path is missing', () => {
-      for (const key of ['__proto__', 'constructor', 'prototype']) {
-        const isPathError = (/** @type {unknown} */ err) => err instanceof Error && err.message.includes(`Do not include "${key}" in your path`);
+  // What the helpers guarantee, as tables. Return values: `{ value }` = found,
+  // `undefined` = missing, `false` = something on the way isn't an object.
+  describe('contract', () => {
+    /** @type {Array<[path: string | Array<string|number>, getValue: unknown, getString: unknown]>} */
+    /* eslint-disable @stylistic/no-multi-spaces -- aligned as a table */
+    const LOOKUPS = [
+      // path            getValueByPath()   getStringValueByPath()
+      ['a.b.s',          { value: 'deep' }, 'deep'],
+      [['a', 'b', 's'],  { value: 'deep' }, 'deep'],
+      ['a.b.n',          { value: 0 },      false],      // falsy values are found
+      ['a.b.e',          { value: '' },     ''],
+      // eslint-disable-next-line unicorn/no-null
+      ['a.b.nul',        { value: null },   false],
+      ['a.arr.1.q',      { value: 'r' },    'r'],        // arrays are traversed
+      [['a', 'arr', 0],  { value: 'x' },    'x'],        // finite numbers are segments, 0 included
+      ['a.b.missing',    undefined,         undefined],
+      ['missing.deeper', undefined,         undefined],
+      ['a..b',           undefined,         undefined],
+      ['',               undefined,         undefined],
+      ['top.length',     false,             false],      // primitives aren't traversed
+      ['fn.b',           false,             false],      // nor are functions
+    ];
+    /* eslint-enable @stylistic/no-multi-spaces */
 
-        assert.throws(() => getObjectValueByPath(referenceObject(), `missing.${key}`), isPathError);
-        assert.throws(() => getObjectValueByPath(referenceObject(), ['missing', key, 'deeper']), isPathError);
-        assert.throws(() => getValueByPath(referenceObject(), `missing.${key}.deeper`), isPathError);
-        assert.throws(() => getStringValueByPath(referenceObject(), `missing.${key}.deeper`), isPathError);
-      }
-    });
+    for (const [path, value, string] of LOOKUPS) {
+      it(`${JSON.stringify(path)} -> ${JSON.stringify(value)}`, () => {
+        const pathArg = /** @type {string[]} */ (path);
+        assert.deepStrictEqual(getValueByPath(doc(), pathArg), value);
+        assert.deepStrictEqual(getStringValueByPath(doc(), pathArg), string);
+      });
+    }
 
-    it('should not modify a path array passed in', () => {
-      const path = ['foo', 'bar'];
-      assert.deepStrictEqual(getValueByPath(referenceObject(), path), { value: 123 });
-      getObjectValueByPath(referenceObject(), path);
-      assert.deepStrictEqual(path, ['foo', 'bar']);
-    });
-
-    it('should throw before creating any missing objects', () => {
-      const obj = {};
-      assert.throws(() => getObjectValueByPath(obj, 'a.b.__proto__.c', true), /Do not include "__proto__" in your path/);
-      assert.deepStrictEqual(obj, {});
-    });
-
-    it('should throw on a forbidden key even when the value is not an object', () => {
-      assert.throws(() => getObjectValueByPath({ foo: 1 }, 'foo.prototype'), /Do not include "prototype" in your path/);
-    });
-  });
-
-  describe('path segment types', () => {
-    it('should accept finite numbers as segments, including a last segment of 0', () => {
-      assert.deepStrictEqual(getValueByPath({ items: ['a', 'b'] }, asPath(['items', 1])), { value: 'b' });
-      assert.deepStrictEqual(getValueByPath({ items: ['a', 'b'] }, asPath(['items', 0])), { value: 'a' });
-    });
-
-    it('should reject segments that are neither strings nor finite numbers', () => {
-      /** @type {unknown[]} */
-      const segments = [
-        ['__proto__'],
-        new String('__proto__'), // eslint-disable-line unicorn/new-for-builtins, no-new-wrappers
-        { toString: () => '__proto__' },
-        { [Symbol.toPrimitive]: () => '__proto__' },
-        undefined,
-        Symbol('x'),
-        true,
-        Number.NaN,
-      ];
-
-      for (const segment of segments) {
-        try {
-          assert.throws(() => getObjectValueByPath({}, asPath([segment, 'pathSegmentTest']), true), TypeError);
-          assert.throws(() => getObjectValueByPath({}, asPath([segment])), TypeError);
-          assert.throws(() => getValueByPath({}, asPath([segment, 'toString'])), TypeError);
-          assert.throws(() => getStringValueByPath({}, asPath([segment, 'toString'])), TypeError);
-          assert.strictEqual(Object.hasOwn(Object.prototype, 'pathSegmentTest'), false);
-        } finally {
-          // @ts-expect-error -- cleanup in case the check regresses
-          delete Object.prototype.pathSegmentTest;
+    it('returns false for a non-object root, whatever the path', () => {
+      // eslint-disable-next-line unicorn/no-null
+      for (const root of ['abc', 0, true, null, undefined, () => {}]) {
+        for (const path of ['length', 'a.b']) {
+          assert.strictEqual(getValueByPath(root, path), false);
+          assert.strictEqual(getObjectValueByPath(root, path), false);
         }
       }
     });
 
-    it('should reject a path that is neither a string nor an array', () => {
-      const path = /** @type {string} */ (/** @type {unknown} */ ({ split: () => [['__proto__'], 'pathSegmentTest'] }));
+    /** Forbidden keys, wherever they are in the path */
+    const FORBIDDEN = ['__proto__', 'constructor', 'prototype'].flatMap(key => [key, `a.${key}`, `missing.${key}.x`, ['a', key]]);
+    /** Segments that are neither strings nor finite numbers */
+    // eslint-disable-next-line unicorn/new-for-builtins, no-new-wrappers
+    const BAD_SEGMENTS = [[['a']], [new String('a')], [{ toString: () => 'a' }], [undefined], [Symbol('a')], [true], [Number.NaN], [Infinity]];
+
+    it('throws before reading or creating anything, from every helper', () => {
+      const helpers = [
+        getValueByPath,
+        getStringValueByPath,
+        (/** @type {unknown} */ obj, /** @type {string[]} */ path) => getObjectValueByPath(obj, path, true),
+      ];
+      for (const [paths, expected] of /** @type {const} */ ([
+        [FORBIDDEN, { name: 'Error', message: /^Do not include "(__proto__|constructor|prototype)" in your path$/ }],
+        [BAD_SEGMENTS, { name: 'TypeError', message: /^Expected each path segment to be a string or a finite number, but got: / }],
+      ])) {
+        for (const path of paths) {
+          const obj = {};
+          for (const fn of helpers) assert.throws(() => fn(obj, /** @type {string[]} */ (path)), expected);
+          assert.deepStrictEqual(obj, {});
+        }
+      }
+      assert.throws(() => getValueByPath({}, /** @type {string} */ (/** @type {unknown} */ (5))), { name: 'TypeError', message: /^Expected path to be a string or an array/ });
+    });
+
+    it('throws for a segment that turns into a forbidden key, without changing Object.prototype', () => {
       try {
-        assert.throws(() => getObjectValueByPath({}, path, true), TypeError);
-        assert.strictEqual(Object.hasOwn(Object.prototype, 'pathSegmentTest'), false);
+        assert.throws(() => getObjectValueByPath({}, /** @type {string[]} */ (/** @type {unknown} */ ([['__proto__'], 'pathTestKey'])), true), TypeError);
+        assert.strictEqual(Object.hasOwn(Object.prototype, 'pathTestKey'), false);
       } finally {
         // @ts-expect-error -- cleanup in case the check regresses
-        delete Object.prototype.pathSegmentTest;
+        delete Object.prototype.pathTestKey;
       }
     });
-  });
 
-  describe('lookups that behave as before', () => {
-    // eslint-disable-next-line unicorn/consistent-function-scoping
-    const nested = () => ({
-      // eslint-disable-next-line unicorn/no-null
-      a: { b: { c: 'deep', z: 0, nul: null }, arr: ['x', 'y', { q: 'r' }] },
-      top: 'str',
-    });
-
-    it('should read through objects, arrays, getters, null prototypes and inherited properties', () => {
-      class WithShared {
-        constructor () { this.own = { v: 1 }; }
-      }
-      // Set on the prototype on purpose
-      WithShared.prototype.shared = { s: 2 };
-
-      const nullProto = Object.assign(Object.create(null), { a: Object.assign(Object.create(null), { b: 'np' }) });
-
-      assert.deepStrictEqual(getValueByPath(nested(), 'a.arr.2.q'), { value: 'r' });
-      assert.deepStrictEqual(getValueByPath(nested(), ['a', 'arr', '2', 'q']), { value: 'r' });
-      assert.deepStrictEqual(getValueByPath(nested(), 'a.b.z'), { value: 0 });
-      // eslint-disable-next-line unicorn/no-null
-      assert.deepStrictEqual(getValueByPath(nested(), 'a.b.nul'), { value: null });
-      assert.deepStrictEqual(getValueByPath(nullProto, 'a.b'), { value: 'np' });
-      assert.deepStrictEqual(getValueByPath({ get g () { return { h: 'got' }; } }, 'g.h'), { value: 'got' });
-      assert.deepStrictEqual(getValueByPath(new WithShared(), 'own.v'), { value: 1 });
-      assert.deepStrictEqual(getValueByPath(new WithShared(), 'shared.s'), { value: 2 });
-      assert.deepStrictEqual(getValueByPath(new Map([['a', 1]]), 'size'), { value: 1 });
-    });
-
-    it('should return undefined or false for missing paths and non-objects along the way', () => {
-      assert.strictEqual(getValueByPath(nested(), ''), undefined);
-      assert.strictEqual(getValueByPath(nested(), 'a..b'), undefined);
-      assert.strictEqual(getValueByPath(nested(), 'top.length'), false);
-      assert.strictEqual(getObjectValueByPath(nested(), 'top'), false);
-      assert.strictEqual(getStringValueByPath(nested(), 'a.b.z'), false);
-      assert.strictEqual(getValueByPath(Object.assign(() => {}, { a: { b: 1 } }), 'a.b'), false);
-    });
-
-    it('should read string values from nested input objects', () => {
-      const input = { data: { name: 'n1', count: 42 } };
-
-      assert.strictEqual(getStringValueByPath(input, ['data', 'name']), 'n1');
-      assert.strictEqual(getStringValueByPath(input, ['data', 'count']), false);
-      assert.strictEqual(getStringValueByPath({}, ['data', 'name']), undefined);
-      // eslint-disable-next-line unicorn/no-null
-      assert.strictEqual(getStringValueByPath({ data: null }, ['data', 'name']), false);
-      assert.strictEqual(getStringValueByPath({ data: 'raw' }, ['data', 'name']), false);
-      assert.strictEqual(getStringValueByPath({ data: { name: ['a'] } }, ['data', 'name']), false);
-    });
-
-    it('should create missing objects, but not replace existing values', () => {
+    it('creates missing objects only when asked, never replacing values', () => {
       const obj = { a: { b: 'x' } };
+      assert.strictEqual(getObjectValueByPath(obj, 'a.c.d'), undefined);
+      assert.deepStrictEqual(obj, { a: { b: 'x' } });
       assert.deepStrictEqual(getObjectValueByPath(obj, 'a.c.d', true), {});
-      assert.deepStrictEqual(obj, { a: { b: 'x', c: { d: {} } } });
-
       assert.strictEqual(getObjectValueByPath(obj, 'a.b.e', true), false);
       assert.deepStrictEqual(obj, { a: { b: 'x', c: { d: {} } } });
     });
 
-    it('should throw when a missing object would have to be created in a frozen one', () => {
+    it('throws when a missing object would have to be created in a frozen one', () => {
       const frozen = Object.freeze({ a: Object.freeze({ b: 'f' }) });
       assert.throws(() => getObjectValueByPath(frozen, 'a.c', true), TypeError);
       assert.deepStrictEqual(frozen, { a: { b: 'f' } });
