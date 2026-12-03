@@ -308,28 +308,31 @@ describe('object path helpers', () => {
       assert.strictEqual(getValueByPath(Object.assign(() => {}, { a: { b: 1 } }), 'a.b'), false);
     });
 
-    it('should read request-like objects', () => {
-      const request = { body: { item: 'u1', 'remove-participant': 42 } };
+    it('should read string values from nested input objects', () => {
+      const input = { data: { name: 'n1', count: 42 } };
 
-      assert.strictEqual(getStringValueByPath(request, ['body', 'item']), 'u1');
-      assert.strictEqual(getStringValueByPath(request, ['body', 'remove-participant']), false);
-      assert.strictEqual(getStringValueByPath({}, ['body', 'item']), undefined);
+      assert.strictEqual(getStringValueByPath(input, ['data', 'name']), 'n1');
+      assert.strictEqual(getStringValueByPath(input, ['data', 'count']), false);
+      assert.strictEqual(getStringValueByPath({}, ['data', 'name']), undefined);
       // eslint-disable-next-line unicorn/no-null
-      assert.strictEqual(getStringValueByPath({ body: null }, ['body', 'item']), false);
-      assert.strictEqual(getStringValueByPath({ body: 'raw' }, ['body', 'item']), false);
-      assert.strictEqual(getStringValueByPath({ body: { item: ['a'] } }, ['body', 'item']), false);
+      assert.strictEqual(getStringValueByPath({ data: null }, ['data', 'name']), false);
+      assert.strictEqual(getStringValueByPath({ data: 'raw' }, ['data', 'name']), false);
+      assert.strictEqual(getStringValueByPath({ data: { name: ['a'] } }, ['data', 'name']), false);
     });
 
-    it('should create missing objects, but not replace existing values or touch frozen objects', () => {
+    it('should create missing objects, but not replace existing values', () => {
       const obj = { a: { b: 'x' } };
       assert.deepStrictEqual(getObjectValueByPath(obj, 'a.c.d', true), {});
       assert.deepStrictEqual(obj, { a: { b: 'x', c: { d: {} } } });
 
       assert.strictEqual(getObjectValueByPath(obj, 'a.b.e', true), false);
       assert.deepStrictEqual(obj, { a: { b: 'x', c: { d: {} } } });
+    });
 
+    it('should throw when a missing object would have to be created in a frozen one', () => {
       const frozen = Object.freeze({ a: Object.freeze({ b: 'f' }) });
-      assert.strictEqual(getObjectValueByPath(frozen, 'a.b', true), false);
+      assert.throws(() => getObjectValueByPath(frozen, 'a.c', true), TypeError);
+      assert.deepStrictEqual(frozen, { a: { b: 'f' } });
     });
   });
 });
