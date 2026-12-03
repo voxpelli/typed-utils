@@ -209,6 +209,7 @@ describe('object path helpers', () => {
       ['a.b.nul',        { value: null },   false],
       ['a.arr.1.q',      { value: 'r' },    'r'],        // arrays are traversed
       [['a', 'arr', 0],  { value: 'x' },    'x'],        // finite numbers are segments, 0 included
+      [['a', 'arr', 1, 'q'], { value: 'r' }, 'r'],
       ['a.b.missing',    undefined,         undefined],
       ['missing.deeper', undefined,         undefined],
       ['a..b',           undefined,         undefined],
@@ -277,7 +278,8 @@ describe('object path helpers', () => {
       assert.deepStrictEqual(obj, { a: { b: 'x' } });
       assert.deepStrictEqual(getObjectValueByPath(obj, 'a.c.d', true), {});
       assert.strictEqual(getObjectValueByPath(obj, 'a.b.e', true), false);
-      assert.deepStrictEqual(obj, { a: { b: 'x', c: { d: {} } } });
+      assert.deepStrictEqual(getObjectValueByPath(obj, /** @type {string[]} */ (/** @type {unknown} */ (['a', 'c', 1])), true), {});
+      assert.deepStrictEqual(obj, { a: { b: 'x', c: { d: {}, '1': {} } } });
     });
 
     it('throws when a missing object would have to be created in a frozen one', () => {

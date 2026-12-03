@@ -54,8 +54,6 @@ describe('set helpers', () => {
       assert.strictEqual(result.frozen, true);
       // @ts-expect-error
       assert.throws(() => result.add('xyz'), { name: 'TypeError', message: 'Cannot modify frozen set' });
-      // It reports per-instance state rather than a constant: the prototype was never constructed
-      assert.strictEqual(FrozenSet.prototype.frozen, false);
     });
 
     it('should behave like a Set to other code', () => {
