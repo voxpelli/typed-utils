@@ -396,6 +396,51 @@ Notes:
 
 ## Migration
 
+### From 5.x to 6.x
+
+#### Node.js 22.22.2, 24.15.0 or 26 and newer
+
+`engines.node` is now `^22.22.2 || ^24.15.0 || >=26.0.0`, from `^20.19.0 || ^22.13.0 || >=24.0.0`. This drops Node 20, Node 22 before 22.22.2, Node 24 before 24.15.0, and Node 25. `engines.typescript` is unchanged at `>=5.9`.
+
+#### Key-based helpers accept any `PropertyKey`
+
+The key parameter of `isObjectWithKey`, `isKeyWithType`, `isKeyWithValue`, `isOptionalKeyWithType`, their `assert*` counterparts and `getValueOfKeyWithType` is typed as `PropertyKey` instead of `string`, so symbol and number keys work, eg. `isKeyWithValue(value, Symbol.toStringTag, 'AsyncGenerator')`.
+
+Existing calls compile as before, but types derived from these signatures widen too: eg. `Parameters<typeof isObjectWithKey>[1]` is now `PropertyKey`, not `string`, so assigning it to a `string` needs a narrowing check first.
+
+#### `assertArrayOfLiteralType()` throws on non-arrays
+
+It used to treat a non-array as an empty array and pass, while asserting that the value was an array. It now throws a `TypeHelpersAssertionError`. If you relied on the old behaviour, check with `Array.isArray()` first.
+
+#### `FrozenSet`'s `frozen` is read-only
+
+`frozen` is now a getter that is always `true`. Assigning to it no longer type checks, and at runtime it throws in strict mode code, such as ES modules, and is ignored otherwise. Setting `frozen = false` used to make `add()` work again (`delete()` and `clear()` always threw). As `frozen` is no longer an own property, `JSON.stringify(frozenSet)` gives `{}`, like a `Set`, instead of `{"frozen":true}`.
+
+The constructor takes the same arguments as `Set`'s, so any iterable, `null` or no argument, instead of only an array. `FrozenSet` from 5.x and 6.x stay assignable to each other, and a plain `Set` still isn't accepted where a `FrozenSet` is expected.
+
+#### Object path helpers check the whole path first
+
+`getObjectValueByPath()`, `getStringValueByPath()` and `getValueByPath()` throw if `__proto__`, `constructor` or `prototype` appears anywhere in the path. They used to throw only when the walk reached that key, so eg. `getValueByPath({}, 'a.__proto__.b')` returned `undefined`. With `createIfMissing`, nothing is created before the error.
+
+They also check what the path is made of: the path must be a string or an array, and each segment a string or a finite number. Anything else throws a `TypeError`. Number segments, eg. `['items', 1]`, are accepted at runtime as before, though the declared type stays `string[]`. A last segment of `0` now works too: `getValueByPath(obj, ['items', 0])` used to return `undefined`.
+
+### From 4.x to 5.x
+
+#### Node.js 20.19, 22.13 or 24 and newer, TypeScript 5.9 or newer
+
+`engines.node` is `^20.19.0 || ^22.13.0 || >=24.0.0`, from `^20.11.0 || >=22.0.0`. This drops Node 20 before 20.19.0, Node 22 before 22.13.0, and Node 23. `engines.typescript` is `>=5.9`, from `>=5.8`.
+
+#### Object key helpers no longer accept primitives
+
+`typedObjectKeys()`, `typedObjectKeysAll()`, `hasOwn()`, `hasOwnAll()` and the `ObjectKeysAll` type require `T extends object` rather than `T extends {}`. A primitive argument, or a union that includes one, no longer type checks:
+
+```javascript
+typedObjectKeys('abc');            // 4.x: ok, 5.x: TS2345
+hasOwn(maybeStringOrObject, 'x'); // 4.x: ok, 5.x: TS2345 if the union includes a primitive
+```
+
+Narrow the value first, eg. with `isObject()`, or for strings use `Object.keys()` directly.
+
 ### From 3.x to 4.x
 
 #### `LiteralTypes['object']` changed back from `Record<string, unknown>` to `object`
