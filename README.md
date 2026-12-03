@@ -134,7 +134,7 @@ Asserts that `obj` is an object and either does not contain the property `key`, 
 
 #### `assertArrayOfLiteralType(value, type, [message])`
 
-Asserts that `value` is an array where every element is of the given `type` (string literal, eg. `'string'`, `'number'`, `'array'`, `'null'`). Throws an error if any element fails the type check. Optional custom error message.
+Asserts that `value` is an array where every element is of the given `type` (string literal, eg. `'string'`, `'number'`, `'array'`, `'null'`). Throws an error if `value` isn't an array or if any element fails the type check. Optional custom error message.
 
 Supports union types by passing an array of type names:
 
@@ -314,6 +314,10 @@ if (hasOwnAll(maybe, key)) {
 
 ### Object Path
 
+When `obj` is an object, all three helpers check `path` before using it: each key must be a string (finite numbers are also accepted at runtime, though the declared type is `string[]`), and they throw if any key is `__proto__`, `constructor` or `prototype`, wherever in the path it is, to guard against prototype pollution. When `obj` isn't an object they return `false` without looking at `path`.
+
+An empty segment, as in `'a..b'` or `'a.'`, is the key `''`. The exception is the last segment of `getValueByPath()` and `getStringValueByPath()`: when it's empty they return `undefined`, even if `''` exists.
+
 #### `getObjectValueByPath(obj, path, createIfMissing)`
 
 Returns the object at the given path within `obj`, where `path` can be a string (dot-separated) or an array of strings. If `createIfMissing` is `true`, missing objects along the path are created. Returns `false` if a non-object is encountered, or `undefined` if the path does not exist.
@@ -392,7 +396,10 @@ const frozen = new FrozenSet(regular); // copies current contents; further chang
 Notes:
 * Still inherits all read-only / iteration behavior from `Set` (eg. `for...of`, spread, `keys()`, `values()`).
 * Throws eagerly on mutation attempts—no silent failures.
+* Can be created from any iterable, like `Set`, so a string gives a set of its characters. With no argument it's empty; give the type explicitly then, eg. `new FrozenSet<string>()` or with a JSDoc `@type`, as it otherwise defaults to `FrozenSet<unknown>`.
+* Has a read-only `frozen` property that is always `true`; assigning to it throws in strict mode code, such as ES modules, and is otherwise ignored. It also keeps a plain `Set` from type checking where a `FrozenSet` is expected.
 * If you need deep immutability of nested values, freeze those separately; `FrozenSet` only prevents structural changes to the set itself.
+* It guards against accidental mutation, not deliberate tampering: `Set.prototype.add.call(frozenSet, value)` still adds to it.
 
 ## Migration
 

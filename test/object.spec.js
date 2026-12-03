@@ -38,5 +38,16 @@ describe('object helpers', () => {
       assert.deepStrictEqual(result, referenceObject);
       assert.notStrictEqual(result, referenceObject);
     });
+
+    it('should copy an own __proto__ key like any other key, as omit() does', () => {
+      const input = /** @type {{ a: number, __proto__: { injected: boolean } }} */ (JSON.parse('{"a":1,"__proto__":{"injected":true}}'));
+      const result = pick(input, ['a', '__proto__']);
+
+      assert.strictEqual(Object.getPrototypeOf(result), Object.prototype);
+      assert.deepStrictEqual(Object.keys(result), ['a', '__proto__']);
+      assert.deepStrictEqual(result, omit(input, []));
+      // An inherited __proto__ is not copied
+      assert.deepStrictEqual(Object.keys(pick({ a: 1 }, ['a', /** @type {'a'} */ ('__proto__')])), ['a']);
+    });
   });
 });
