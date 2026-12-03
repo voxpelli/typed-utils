@@ -414,7 +414,7 @@ It used to treat a non-array as an empty array and pass, while asserting that th
 
 #### `FrozenSet`'s `frozen` is read-only
 
-`frozen` is now a getter that is always `true`. Assigning to it no longer type checks, and at runtime it throws in strict mode code, such as ES modules, and is ignored otherwise. Setting `frozen = false` used to make `add()` work again (`delete()` and `clear()` always threw).
+`frozen` is now a getter that is always `true`. Assigning to it no longer type checks, and at runtime it throws in strict mode code, such as ES modules, and is ignored otherwise. Setting `frozen = false` used to make `add()` work again (`delete()` and `clear()` always threw). As `frozen` is no longer an own property, `JSON.stringify(frozenSet)` gives `{}`, like a `Set`, instead of `{"frozen":true}`.
 
 The constructor takes the same arguments as `Set`'s, so any iterable, `null` or no argument, instead of only an array. `FrozenSet` from 5.x and 6.x stay assignable to each other, and a plain `Set` still isn't accepted where a `FrozenSet` is expected.
 
