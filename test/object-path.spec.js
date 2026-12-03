@@ -269,4 +269,67 @@ describe('object path helpers', () => {
       }
     });
   });
+
+  describe('lookups that behave as before', () => {
+    // eslint-disable-next-line unicorn/consistent-function-scoping
+    const nested = () => ({
+      // eslint-disable-next-line unicorn/no-null
+      a: { b: { c: 'deep', z: 0, nul: null }, arr: ['x', 'y', { q: 'r' }] },
+      top: 'str',
+    });
+
+    it('should read through objects, arrays, getters, null prototypes and inherited properties', () => {
+      class WithShared {
+        constructor () { this.own = { v: 1 }; }
+      }
+      // Set on the prototype on purpose
+      WithShared.prototype.shared = { s: 2 };
+
+      const nullProto = Object.assign(Object.create(null), { a: Object.assign(Object.create(null), { b: 'np' }) });
+
+      assert.deepStrictEqual(getValueByPath(nested(), 'a.arr.2.q'), { value: 'r' });
+      assert.deepStrictEqual(getValueByPath(nested(), ['a', 'arr', '2', 'q']), { value: 'r' });
+      assert.deepStrictEqual(getValueByPath(nested(), 'a.b.z'), { value: 0 });
+      // eslint-disable-next-line unicorn/no-null
+      assert.deepStrictEqual(getValueByPath(nested(), 'a.b.nul'), { value: null });
+      assert.deepStrictEqual(getValueByPath(nullProto, 'a.b'), { value: 'np' });
+      assert.deepStrictEqual(getValueByPath({ get g () { return { h: 'got' }; } }, 'g.h'), { value: 'got' });
+      assert.deepStrictEqual(getValueByPath(new WithShared(), 'own.v'), { value: 1 });
+      assert.deepStrictEqual(getValueByPath(new WithShared(), 'shared.s'), { value: 2 });
+      assert.deepStrictEqual(getValueByPath(new Map([['a', 1]]), 'size'), { value: 1 });
+    });
+
+    it('should return undefined or false for missing paths and non-objects along the way', () => {
+      assert.strictEqual(getValueByPath(nested(), ''), undefined);
+      assert.strictEqual(getValueByPath(nested(), 'a..b'), undefined);
+      assert.strictEqual(getValueByPath(nested(), 'top.length'), false);
+      assert.strictEqual(getObjectValueByPath(nested(), 'top'), false);
+      assert.strictEqual(getStringValueByPath(nested(), 'a.b.z'), false);
+      assert.strictEqual(getValueByPath(Object.assign(() => {}, { a: { b: 1 } }), 'a.b'), false);
+    });
+
+    it('should read request-like objects', () => {
+      const request = { body: { item: 'u1', 'remove-participant': 42 } };
+
+      assert.strictEqual(getStringValueByPath(request, ['body', 'item']), 'u1');
+      assert.strictEqual(getStringValueByPath(request, ['body', 'remove-participant']), false);
+      assert.strictEqual(getStringValueByPath({}, ['body', 'item']), undefined);
+      // eslint-disable-next-line unicorn/no-null
+      assert.strictEqual(getStringValueByPath({ body: null }, ['body', 'item']), false);
+      assert.strictEqual(getStringValueByPath({ body: 'raw' }, ['body', 'item']), false);
+      assert.strictEqual(getStringValueByPath({ body: { item: ['a'] } }, ['body', 'item']), false);
+    });
+
+    it('should create missing objects, but not replace existing values or touch frozen objects', () => {
+      const obj = { a: { b: 'x' } };
+      assert.deepStrictEqual(getObjectValueByPath(obj, 'a.c.d', true), {});
+      assert.deepStrictEqual(obj, { a: { b: 'x', c: { d: {} } } });
+
+      assert.strictEqual(getObjectValueByPath(obj, 'a.b.e', true), false);
+      assert.deepStrictEqual(obj, { a: { b: 'x', c: { d: {} } } });
+
+      const frozen = Object.freeze({ a: Object.freeze({ b: 'f' }) });
+      assert.strictEqual(getObjectValueByPath(frozen, 'a.b', true), false);
+    });
+  });
 });

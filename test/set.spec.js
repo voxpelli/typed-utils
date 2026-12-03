@@ -55,5 +55,60 @@ describe('set helpers', () => {
       // @ts-expect-error
       assert.throws(() => result.add('xyz'), { name: 'TypeError', message: 'Cannot modify frozen set' });
     });
+
+    it('should support the read-only Set API', () => {
+      const result = new FrozenSet(['a', 'b']);
+      assert.strictEqual(result.size, 2);
+      assert.strictEqual(result.has('a'), true);
+      assert.strictEqual(result.has('z'), false);
+      assert.deepStrictEqual([...result.values()], ['a', 'b']);
+      assert.deepStrictEqual([...result.keys()], ['a', 'b']);
+      assert.deepStrictEqual([...result.entries()], [['a', 'a'], ['b', 'b']]);
+      /** @type {string[]} */
+      const seen = [];
+      // eslint-disable-next-line unicorn/no-array-for-each
+      result.forEach(value => { seen.push(value); });
+      assert.deepStrictEqual(seen, ['a', 'b']);
+      assert.deepStrictEqual([...result], ['a', 'b']);
+    });
+
+    it('should behave like a Set to other code', () => {
+      const result = new FrozenSet(['a']);
+      assert.ok(result instanceof Set);
+      assert.strictEqual(Object.prototype.toString.call(result), '[object Set]');
+      assert.strictEqual(JSON.stringify(result), '{}');
+      const copy = new Set(result);
+      copy.add('b');
+      assert.deepStrictEqual([...copy], ['a', 'b']);
+      assert.deepStrictEqual([...result], ['a']);
+      const cloned = structuredClone(result);
+      assert.ok(cloned instanceof Set);
+      assert.deepStrictEqual([...cloned], ['a']);
+    });
+
+    it('should stay frozen when frozen is redefined', () => {
+      const result = new FrozenSet(['a']);
+      Object.defineProperty(result, 'frozen', { value: false });
+      // @ts-expect-error
+      assert.throws(() => result.add('b'), { name: 'TypeError', message: 'Cannot modify frozen set' });
+    });
+
+    it('should stay frozen in subclasses', () => {
+      /** @augments {FrozenSet<string>} */
+      class First extends FrozenSet {
+        first () { return [...this][0]; }
+      }
+      assert.strictEqual(new First(['q', 'r']).first(), 'q');
+
+      /** @augments {FrozenSet<string>} */
+      class AddsLater extends FrozenSet {
+        constructor () {
+          super(['a']);
+          // @ts-expect-error
+          this.add('b');
+        }
+      }
+      assert.throws(() => new AddsLater(), { name: 'TypeError', message: 'Cannot modify frozen set' });
+    });
   });
 });

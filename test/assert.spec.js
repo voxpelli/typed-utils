@@ -232,6 +232,22 @@ describe('assert', () => {
       }
     });
 
+    it('should throw for array-like values that aren\'t arrays', () => {
+      for (const value of [new Uint8Array([1]), { length: 1, '0': 'a' }, new Set(['a']), 'abc']) {
+        assert.throws(() => assertArrayOfLiteralType(value, 'string'), { name: 'TypeHelpersAssertionError', message: /^Expected an array, but got:/ });
+      }
+    });
+
+    it('should check frozen arrays and union types', () => {
+      assert.doesNotThrow(() => assertArrayOfLiteralType(Object.freeze(['a', 'b']), 'string'));
+      assert.doesNotThrow(() => assertArrayOfLiteralType(['a', 1], ['string', 'number']));
+      assert.doesNotThrow(() => assertArrayOfLiteralType([null, undefined], ['null', 'undefined']));
+      assert.throws(() => assertArrayOfLiteralType(['a', true], ['string', 'number']), { name: 'TypeHelpersAssertionError' });
+      // A hole reads as undefined
+      // eslint-disable-next-line no-sparse-arrays
+      assert.throws(() => assertArrayOfLiteralType([, 'a'], 'string'), { name: 'TypeHelpersAssertionError' });
+    });
+
     it('should use the custom error message for non-array values', () => {
       assert.throws(() => assertArrayOfLiteralType('not an array', 'string', 'Custom message'), { name: 'TypeHelpersAssertionError', message: /^Custom message: expected an array, but got: / });
     });
