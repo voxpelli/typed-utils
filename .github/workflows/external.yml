@@ -52,7 +52,7 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: lts/*
       # `npm pack` runs the `prepack` script, which builds the type declarations
@@ -137,7 +137,7 @@ jobs:
             echo "### :warning: ${PROJECT_NAME}: skipped, no longer depends on @voxpelli/typed-utils" >> "$GITHUB_STEP_SUMMARY"
           fi
         working-directory: ./project
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         if: steps.depends.outputs.uses == 'true'
         with:
           node-version: ${{ matrix.node_version }}
