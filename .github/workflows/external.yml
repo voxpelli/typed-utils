@@ -41,13 +41,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout head
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           path: head
           persist-credentials: false
       - name: Checkout base
         if: github.event_name == 'pull_request'
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
@@ -92,7 +92,7 @@ jobs:
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - id: set-matrix
@@ -115,12 +115,12 @@ jobs:
         project: ${{ fromJson(needs.read_external_projects.outputs.matrix) }}
     steps:
       - name: Checkout main project
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           path: main
           persist-credentials: false
       - name: Checkout ${{ matrix.project }}
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           repository: ${{ matrix.project }}
           path: project
