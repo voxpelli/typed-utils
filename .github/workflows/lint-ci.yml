@@ -22,7 +22,7 @@ jobs:
     env:
       ACTIONLINT_VERSION: '1.7.12'
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       # A pinned release, verified against its published checksums
